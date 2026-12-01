@@ -242,6 +242,15 @@ router.patch("/:receiptId/invoice-number", authenticateJWT, async (req: Request,
     }
 });
 
+router.patch("/:receiptId/pro-number", authenticateJWT, async (req: Request, res: Response) => {
+    const conn = await db();
+    try {
+        await warehouseReceiptController.updateWarehouseReceiptProNumber(req, res, conn);
+    } finally {
+        if (conn) conn.close();
+    }
+});
+
 router.put("/:receiptId/reject", authenticateJWT, async (req: Request, res: Response) => {
     const conn = await db();
     await warehouseReceiptController.rejectWarehouseReceipt(req, res, conn);

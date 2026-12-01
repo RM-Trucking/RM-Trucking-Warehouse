@@ -453,6 +453,20 @@ export async function updateWarehouseReceiptInvoiceNumberService(
     return await getWarehouseReceiptByIdOrReceiptNumberService(conn, receiptId, "receiptId");
 }
 
+export async function updateWarehouseReceiptProNumberService(
+    conn: Connection,
+    receiptId: number,
+    proNumber: string | null
+) {
+    const currentReceipt = await getWarehouseReceiptByIdOrReceiptNumberService(conn, receiptId, "receiptId");
+    if (!currentReceipt) {
+        return null;
+    }
+
+    await warehouseReceiptDB.updateWarehouseReceipt(conn, receiptId, { proNumber });
+    return await getWarehouseReceiptByIdOrReceiptNumberService(conn, receiptId, "receiptId");
+}
+
 export async function updateWarehouseReceiptService(
     conn: Connection,
     receiptId: number,
