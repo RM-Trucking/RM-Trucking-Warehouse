@@ -1126,7 +1126,7 @@ paths:
       tags:
         - Receipts
       summary: Update warehouse receipt location
-      description: Update only the location field of a warehouse receipt. This is a targeted update for location changes without affecting other receipt properties.
+      description: Update the location and optionally upload multiple bad-freight images for the receipt.
       security:
         - bearerAuth: []
       parameters:
@@ -1144,6 +1144,20 @@ paths:
               $ref: "#/components/schemas/UpdateLocationRequest"
             example:
               location: "Warehouse B, Zone 2"
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - location
+              properties:
+                location:
+                  type: string
+                  example: "Warehouse B, Zone 2"
+                bad-freight-image:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
       responses:
         "200":
           description: Receipt location updated successfully

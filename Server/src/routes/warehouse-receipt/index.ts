@@ -227,10 +227,13 @@ router.put("/:id", authenticateJWT, uploaders.warehouse.combinedImages.any(), as
     if (conn) conn.close();
 });
 
-router.patch("/:receiptId/location", authenticateJWT, async (req: Request, res: Response) => {
+router.patch("/:receiptId/location", authenticateJWT, uploaders.warehouse.badFreightImages.array("bad-freight-image"), async (req: Request, res: Response) => {
     const conn = await db();
-    await warehouseReceiptController.updateWarehouseReceiptLocation(req, res, conn);
-    if (conn) conn.close();
+    try {
+        await warehouseReceiptController.updateWarehouseReceiptLocation(req, res, conn);
+    } finally {
+        if (conn) conn.close();
+    }
 });
 
 router.patch("/:receiptId/invoice-number", authenticateJWT, async (req: Request, res: Response) => {

@@ -2143,14 +2143,31 @@ export async function getAuditLogsForReceiptService(conn: Connection, receiptId:
     return auditLogs;
 }
 
-export async function updateWarehouseReceiptLocationService(conn: Connection, receiptId: number, location: string, userId: number) {
+export async function updateWarehouseReceiptLocationService(
+    conn: Connection,
+    receiptId: number,
+    location: string,
+    userId: number,
+    badFreightImagePaths: string[] = []
+) {
     const receipt = await warehouseReceiptDB.getWarehouseReceiptById(conn, receiptId);
 
     console.log(`Updating location for receipt ID ${receiptId} to ${location} by user ID ${userId}`);
     if (!receipt) {
         throw new Error(`Receipt with ID ${receiptId} not found`);
     }
-    const data = warehouseReceiptDB.updateWarehouseReceiptLocation(conn, receiptId, location);
+
+    await conn.beginTransaction();
+    try {
+        await warehouseReceiptDB.updateWarehouseReceiptLocation(conn, receiptId, location);
+        for (const imagePath of badFreightImagePaths) {
+            await warehouseReceiptDB.createBadFreightConditionImage(conn, receiptId, imagePath);
+        }
+        await conn.commit();
+    } catch (error) {
+        await conn.rollback();
+        throw error;
+    }
 
     emitAuditLog({
         receiptNumber: receipt.receiptNumber ? receipt.receiptNumber : 0,
@@ -2162,7 +2179,7 @@ export async function updateWarehouseReceiptLocationService(conn: Connection, re
         level: "INFO"
     });
 
-    return data;
+    return { success: true };
 }
 
 export async function warehouseReceiptAccountHoldService(conn: Connection, receiptIds: number[], userId: number) {

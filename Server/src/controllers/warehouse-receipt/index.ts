@@ -1153,6 +1153,8 @@ export async function getAuditLogsForReceipt(req: Request, res: Response, conn: 
 }
 
 export async function updateWarehouseReceiptLocation(req: Request, res: Response, conn: Connection): Promise<void> {
+    const uploadedImages = Array.isArray(req.files) ? req.files : [];
+    let imagesStored = false;
     try {
         const receiptId = Array.isArray(req.params.receiptId) ? req.params.receiptId[0] : req.params.receiptId;
         const { location } = req.body;
@@ -1165,7 +1167,14 @@ export async function updateWarehouseReceiptLocation(req: Request, res: Response
             res.status(400).json({ success: false, message: "Location is required" });
             return;
         }
-        await warehouseReceiptService.updateWarehouseReceiptLocationService(conn, Number(receiptId), location, userId);
+        await warehouseReceiptService.updateWarehouseReceiptLocationService(
+            conn,
+            Number(receiptId),
+            location,
+            userId,
+            uploadedImages.map((file) => file.filename)
+        );
+        imagesStored = true;
         res.status(200).json({
             success: true,
             message: "Warehouse Receipt location updated successfully",
@@ -1174,6 +1183,10 @@ export async function updateWarehouseReceiptLocation(req: Request, res: Response
     catch (error: any) {
         logger.error("Error updating warehouse receipt location", error);
         res.status(500).json({ success: false, message: error.message });
+    } finally {
+        if (!imagesStored) {
+            await Promise.all(uploadedImages.map((file) => fs.unlink(file.path).catch(() => undefined)));
+        }
     }
 }
 
