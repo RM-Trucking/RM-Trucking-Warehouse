@@ -360,11 +360,13 @@ export default function WarehouseRecieptPage() {
   const [locationSaving, setLocationSaving] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [locationMessageOpen, setLocationMessageOpen] = useState(false);
-  const [invoiceNumberEdit, setInvoiceNumberEdit] = useState(null);
-  const [invoiceNumberSaving, setInvoiceNumberSaving] = useState(false);
-  const [invoiceNumberError, setInvoiceNumberError] = useState('');
-  const [invoiceNumberMessage, setInvoiceNumberMessage] = useState('');
-  const invoiceNumberPendingRef = useRef(false);
+  const [receiptNumberFieldEdit, setReceiptNumberFieldEdit] = useState(null);
+  const [receiptNumberFieldSaving, setReceiptNumberFieldSaving] = useState(false);
+  const [receiptNumberFieldError, setReceiptNumberFieldError] = useState('');
+  const [receiptNumberFieldMessage, setReceiptNumberFieldMessage] = useState('');
+  const receiptNumberFieldPendingRef = useRef(false);
+  const isEditingProNumber = receiptNumberFieldEdit?.field === 'proNumber';
+  const numberFieldLabel = isEditingProNumber ? 'PRO No' : 'Invoice No';
   const [copyMessageOpen, setCopyMessageOpen] = useState(false);
   const [documentUploadDialog, setDocumentUploadDialog] = useState({ open: false, receiptId: null, receiptNumber: '', files: [] });
   const [documentUploadDragging, setDocumentUploadDragging] = useState(false);
@@ -709,7 +711,34 @@ export default function WarehouseRecieptPage() {
     },
     { field: 'carrier', headerName: 'Carrier', minWidth: 100, flex: 0.8 },
     { field: 'customer', headerName: 'Customer', minWidth: 155, flex: 1.2 },
-    { field: 'proNumber', headerName: 'Pro Number', minWidth: 170, flex: 1.4 },
+    {
+      field: 'proNumber', headerName: 'Pro Number', minWidth: 170, flex: 1.4,
+      renderCell: (params) => !isOnHandStatus(params.row.status) ? params.value : (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: '100%', width: '100%' }}>
+          <Box component="span" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{params.value}</Box>
+          <IconButton
+            size="small"
+            aria-label="Edit PRO number"
+            title="Edit PRO No"
+            disabled={receiptNumberFieldSaving}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (receiptNumberFieldPendingRef.current) return;
+              setReceiptNumberFieldError('');
+              setReceiptNumberFieldEdit({
+                field: 'proNumber',
+                receiptId: params.row.receiptId ?? params.row.rawData?.receiptId ?? params.row.id,
+                value: String(params.value ?? ''),
+              });
+            }}
+            sx={{ color: '#A22', flexShrink: 0, width: 28, height: 28 }}
+          >
+            <EditIcon sx={{ fontSize: 18 }} />
+          </IconButton>
+        </Box>
+      ),
+    },
     { field: 'shipper', headerName: 'Shipper', minWidth: 120, flex: 1 },
     { field: 'location', headerName: 'Location', minWidth: 85, flex: 0.6 },
     {
@@ -811,13 +840,13 @@ export default function WarehouseRecieptPage() {
             size="small"
             aria-label="Edit invoice number"
             title="Edit Invoice No"
-            disabled={invoiceNumberSaving}
+            disabled={receiptNumberFieldSaving}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation();
-              if (invoiceNumberPendingRef.current) return;
-              setInvoiceNumberError('');
-              setInvoiceNumberEdit({
+              if (receiptNumberFieldPendingRef.current) return;
+              setReceiptNumberFieldError('');
+              setReceiptNumberFieldEdit({
                 receiptId: params.row.receiptId ?? params.row.rawData?.receiptId ?? params.row.id,
                 value: String(params.value ?? ''),
               });
@@ -1332,28 +1361,34 @@ export default function WarehouseRecieptPage() {
     setLocationError('');
   };
 
-  const handleCloseInvoiceNumber = () => {
-    if (invoiceNumberPendingRef.current) return;
-    setInvoiceNumberEdit(null);
-    setInvoiceNumberError('');
+  const handleCloseReceiptNumberField = () => {
+    if (receiptNumberFieldPendingRef.current) return;
+    setReceiptNumberFieldEdit(null);
+    setReceiptNumberFieldError('');
   };
 
-  const handleUpdateInvoiceNumber = async () => {
-    if (!invoiceNumberEdit || invoiceNumberPendingRef.current) return;
-    invoiceNumberPendingRef.current = true;
-    setInvoiceNumberSaving(true);
-    setInvoiceNumberError('');
+  const handleUpdateReceiptNumberField = async () => {
+    if (!receiptNumberFieldEdit || receiptNumberFieldPendingRef.current) return;
+    const { receiptId, value } = receiptNumberFieldEdit;
+    const proNumber = value.trim();
+    if (isEditingProNumber && !proNumber) {
+      setReceiptNumberFieldError('PRO number is required.');
+      return;
+    }
+    const numberName = isEditingProNumber ? 'PRO number' : 'invoice number';
+    receiptNumberFieldPendingRef.current = true;
+    setReceiptNumberFieldSaving(true);
+    setReceiptNumberFieldError('');
     try {
-      const response = await dispatch(updateWarehouseReceiptInvoiceNumber({
-        receiptId: invoiceNumberEdit.receiptId,
-        invoiceNumber: invoiceNumberEdit.value,
-      }));
+      const response = isEditingProNumber
+        ? (await axios.patch(`/warehouse-receipt/${encodeURIComponent(receiptId)}/pro-number`, { proNumber })).data
+        : await dispatch(updateWarehouseReceiptInvoiceNumber({ receiptId, invoiceNumber: value }));
       if (response?.error || response?.success === false) {
-        setInvoiceNumberError(response?.message || 'Failed to update invoice number');
+        setReceiptNumberFieldError(response?.message || `Failed to update ${numberName}`);
         return;
       }
-      setInvoiceNumberEdit(null);
-      setInvoiceNumberMessage(response?.message || 'Invoice number updated successfully');
+      setReceiptNumberFieldEdit(null);
+      setReceiptNumberFieldMessage(response?.message || `${numberFieldLabel} updated successfully`);
       dispatch(getWarehouseReceipts({
         page: paginationModel.page + 1,
         pageSize: paginationModel.pageSize,
@@ -1363,9 +1398,11 @@ export default function WarehouseRecieptPage() {
         accounting: activeTab === 'Accounting',
         filters: requestFilters,
       }));
+    } catch (error) {
+      setReceiptNumberFieldError(error?.message || `Failed to update ${numberName}`);
     } finally {
-      invoiceNumberPendingRef.current = false;
-      setInvoiceNumberSaving(false);
+      receiptNumberFieldPendingRef.current = false;
+      setReceiptNumberFieldSaving(false);
     }
   };
 
@@ -2881,29 +2918,29 @@ export default function WarehouseRecieptPage() {
       </Dialog>
 
       <Dialog
-        open={Boolean(invoiceNumberEdit)}
-        onClose={handleCloseInvoiceNumber}
+        open={Boolean(receiptNumberFieldEdit)}
+        onClose={handleCloseReceiptNumberField}
         maxWidth="xs"
         fullWidth
-        aria-labelledby="invoice-number-title"
+        aria-labelledby="receipt-number-field-title"
       >
-        <DialogTitle id="invoice-number-title">Add/Edit Invoice No</DialogTitle>
+        <DialogTitle id="receipt-number-field-title">Add/Edit {numberFieldLabel}</DialogTitle>
         <DialogContent>
           <TextField
             autoFocus
             fullWidth
-            label="Invoice No"
-            value={invoiceNumberEdit?.value ?? ''}
-            onChange={(event) => setInvoiceNumberEdit((current) => ({ ...current, value: event.target.value }))}
-            disabled={invoiceNumberSaving}
+            label={numberFieldLabel}
+            value={receiptNumberFieldEdit?.value ?? ''}
+            onChange={(event) => setReceiptNumberFieldEdit((current) => ({ ...current, value: event.target.value }))}
+            disabled={receiptNumberFieldSaving}
             sx={{ mt: 1 }}
           />
-          {invoiceNumberError && <Alert severity="error" sx={{ mt: 2 }}>{invoiceNumberError}</Alert>}
+          {receiptNumberFieldError && <Alert severity="error" sx={{ mt: 2 }}>{receiptNumberFieldError}</Alert>}
         </DialogContent>
         <DialogActions>
-          <Button variant="outlined" onClick={handleCloseInvoiceNumber} disabled={invoiceNumberSaving} sx={{ color: '#111', borderColor: '#111', textTransform: 'none' }}>Cancel</Button>
-          <Button variant="contained" onClick={handleUpdateInvoiceNumber} disabled={invoiceNumberSaving} sx={{ bgcolor: '#A22', color: '#fff', '&:hover': { bgcolor: '#8b1c1c' }, textTransform: 'none' }}>
-            {invoiceNumberSaving && <CircularProgress size={18} color="inherit" sx={{ mr: 1 }} />}
+          <Button variant="outlined" onClick={handleCloseReceiptNumberField} disabled={receiptNumberFieldSaving} sx={{ color: '#111', borderColor: '#111', textTransform: 'none' }}>Cancel</Button>
+          <Button variant="contained" onClick={handleUpdateReceiptNumberField} disabled={receiptNumberFieldSaving} sx={{ bgcolor: '#A22', color: '#fff', '&:hover': { bgcolor: '#8b1c1c' }, textTransform: 'none' }}>
+            {receiptNumberFieldSaving && <CircularProgress size={18} color="inherit" sx={{ mr: 1 }} />}
             Update
           </Button>
         </DialogActions>
@@ -2928,10 +2965,10 @@ export default function WarehouseRecieptPage() {
         </Alert>
       </Snackbar>
       <Snackbar
-        open={Boolean(invoiceNumberMessage)}
+        open={Boolean(receiptNumberFieldMessage)}
         autoHideDuration={3000}
-        onClose={() => setInvoiceNumberMessage('')}
-        message={invoiceNumberMessage}
+        onClose={() => setReceiptNumberFieldMessage('')}
+        message={receiptNumberFieldMessage}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       />
       <Snackbar

@@ -356,7 +356,7 @@ export default function LocationScanPage() {
                 disabled={saving || !allFreightScanned}
                 sx={{ bgcolor: '#A22', textTransform: 'none', '&:hover': { bgcolor: '#8b1c1c' } }}
               >
-                {saving ? <CircularProgress size={18} color="inherit" /> : 'Update Location'}
+                {saving ? <CircularProgress size={18} color="inherit" /> : 'Update'}
               </Button>
             </Stack>
             {!allFreightScanned && (
