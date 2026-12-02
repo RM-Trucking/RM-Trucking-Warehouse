@@ -10,7 +10,7 @@ function imageName(image) {
   try { return decodeURIComponent(name); } catch { return name; }
 }
 
-export default function ShipmentImageGalleryDialog({ shipment, onClose }) {
+export default function ShipmentImageGalleryDialog({ shipment, localFiles, reference, onClose, onRemoveLocalFile }) {
   const dispatch = useDispatch();
   const [removingId, setRemovingId] = useState(null);
   const [removeError, setRemoveError] = useState('');
@@ -51,6 +51,15 @@ export default function ShipmentImageGalleryDialog({ shipment, onClose }) {
     setLoading(true);
     setItems([]);
     setSelected(null);
+    if (localFiles) {
+      setItems(localFiles.map((file, localIndex) => {
+        const url = URL.createObjectURL(file);
+        urls.push(url);
+        return { name: file.name, url, localIndex };
+      }));
+      setLoading(false);
+      return () => urls.forEach((url) => URL.revokeObjectURL(url));
+    }
     Promise.all((Array.isArray(shipment.images) ? shipment.images : []).map(async (image) => {
       const name = imageName(image);
       try {
@@ -77,12 +86,12 @@ export default function ShipmentImageGalleryDialog({ shipment, onClose }) {
       controller.abort();
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [shipment]);
+  }, [localFiles, shipment]);
 
   return <>
     <Dialog open onClose={handleClose} maxWidth="md" fullWidth>
       <DialogTitle sx={{ fontSize: 16, fontWeight: 700, pr: 6 }}>
-        Uploaded Images - {shipment.barcodeNumber || shipment.rmNumber || shipment.shipmentId}
+        {localFiles ? 'Selected Images' : 'Uploaded Images'} - {reference || shipment?.barcodeNumber || shipment?.rmNumber || shipment?.shipmentId}
         <IconButton aria-label="Close image gallery" disabled={removingId !== null} onClick={handleClose} sx={{ position: 'absolute', right: 12, top: 12 }}>
           <Iconify icon="mdi:close" width={20} />
         </IconButton>
@@ -90,7 +99,7 @@ export default function ShipmentImageGalleryDialog({ shipment, onClose }) {
       <DialogContent dividers>
         {removeError && <Alert severity="error" sx={{ mb: 2 }}>{removeError}</Alert>}
         {loading ? <Stack alignItems="center" sx={{ p: 4 }}><CircularProgress size={28} /></Stack>
-          : items.length === 0 ? <Typography>No uploaded images available.</Typography>
+          : items.length === 0 ? <Typography>{localFiles ? 'No selected images.' : 'No uploaded images available.'}</Typography>
             : <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' }, gap: 2 }}>
               {items.map((item, index) => <Box key={item.imageId ?? index} sx={{ border: '1px solid #ddd', borderRadius: 1, p: 1, minWidth: 0 }}>
                 <Box sx={{ position: 'relative' }}>
@@ -102,16 +111,16 @@ export default function ShipmentImageGalleryDialog({ shipment, onClose }) {
                 >
                   <Box component="img" src={item.url} alt={item.name} sx={{ width: '100%', height: 160, objectFit: 'contain' }} />
                 </Box>}
-                  <IconButton
+                  {(!localFiles || onRemoveLocalFile) && <IconButton
                     size="small"
                     aria-label={`Remove ${item.name}`}
                     title="Remove image"
-                    disabled={removingId !== null || item.imageId == null}
-                    onClick={() => handleRemove(item)}
+                    disabled={removingId !== null || (!localFiles && item.imageId == null)}
+                    onClick={() => localFiles ? onRemoveLocalFile(item.localIndex) : handleRemove(item)}
                     sx={{ position: 'absolute', top: 4, right: 4, color: '#A22', bgcolor: '#fff', '&:hover': { bgcolor: '#f5f5f5' } }}
                   >
                     {removingId === item.imageId ? <CircularProgress size={18} color="inherit" /> : <Iconify icon="mdi:delete-outline" width={20} />}
-                  </IconButton>
+                  </IconButton>}
                 </Box>
                 <Typography sx={{ fontSize: 12, mt: 1, overflowWrap: 'anywhere' }}>{item.name}</Typography>
               </Box>)}
@@ -127,6 +136,19 @@ export default function ShipmentImageGalleryDialog({ shipment, onClose }) {
       </DialogTitle>
       <DialogContent dividers>
         {selected && <Box component="img" src={selected.url} alt={selected.name} sx={{ width: '100%', maxHeight: '80vh', objectFit: 'contain' }} />}
+        {selected && localFiles && onRemoveLocalFile && (
+          <IconButton
+            aria-label={`Remove ${selected.name}`}
+            title="Remove image"
+            onClick={() => {
+              onRemoveLocalFile(selected.localIndex);
+              setSelected(null);
+            }}
+            sx={{ color: '#A22' }}
+          >
+            <Iconify icon="mdi:delete-outline" width={20} />
+          </IconButton>
+        )}
       </DialogContent>
     </Dialog>
   </>;

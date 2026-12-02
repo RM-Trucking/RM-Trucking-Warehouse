@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    Alert, Badge, Box, Button, CircularProgress, IconButton, Snackbar, Stack, Tab, Table, TableBody, TableCell,
-    TableContainer, TableHead, TableRow, Tabs, Typography,
+    Alert, Badge, Box, Button, CircularProgress, IconButton, InputAdornment, Snackbar, Stack, Tab, Table, TableBody, TableCell,
+    TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import { useDispatch, useSelector } from '../../redux/store';
 import { getShipmentData } from '../../redux/slices/shipment';
@@ -35,14 +35,32 @@ export default function ShipmentMobileScanPage() {
     const { shipmentData, isLoading, pagination, countList } = useSelector((state) => state.shipmentdata);
     const [shipmentType, setShipmentType] = useState('AIR');
     const [page, setPage] = useState(1);
+    const [searchValue, setSearchValue] = useState('');
+    const [searchTerm, setSearchTerm] = useState('');
     const [selectedShipment, setSelectedShipment] = useState(null);
     const [imageUploadShipment, setImageUploadShipment] = useState(null);
     const [imageGalleryShipment, setImageGalleryShipment] = useState(null);
     const [uploadSuccess, setUploadSuccess] = useState(false);
 
+    const loadShipments = useCallback(() => {
+        dispatch(getShipmentData({ shipmentType, pageNo: page, pageSize: PAGE_SIZE, searchTerm }));
+    }, [dispatch, shipmentType, page, searchTerm]);
+
     useEffect(() => {
-        dispatch(getShipmentData({ shipmentType, pageNo: page, pageSize: PAGE_SIZE }));
-    }, [dispatch, shipmentType, page]);
+        loadShipments();
+    }, [loadShipments]);
+
+    const submitSearch = useCallback((value) => {
+        setSearchTerm(value.trim());
+        setPage(1);
+    }, []);
+
+    useEffect(() => {
+        if (searchValue.trim() === searchTerm) return undefined;
+        // Allow scanners without a suffix to finish typing the barcode.
+        const timeout = setTimeout(() => submitSearch(searchValue), 250);
+        return () => clearTimeout(timeout);
+    }, [searchTerm, searchValue, submitSearch]);
 
     const rowsByType = useMemo(() => formTabs.reduce((groups, tab) => ({
         ...groups,
@@ -51,7 +69,7 @@ export default function ShipmentMobileScanPage() {
 
     const handleScannerComplete = () => {
         setSelectedShipment(null);
-        dispatch(getShipmentData({ shipmentType, pageNo: page, pageSize: PAGE_SIZE }));
+        loadShipments();
     };
 
     if (selectedShipment) {
@@ -71,9 +89,51 @@ export default function ShipmentMobileScanPage() {
 
     return (
         <Box sx={{ minHeight: '100vh', bgcolor: '#fff', pt: 1 }}>
-            <Typography sx={{ px: 1.25, py: 0.75, fontSize: 13, fontWeight: 700 }}>
-                Shipment Form
-            </Typography>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ px: 1.25, pb: 1 }}>
+                <Typography sx={{ fontSize: 13, fontWeight: 700, flexShrink: 0 }}>Shipment Form</Typography>
+                <TextField
+                    size="small"
+                    label="RM Pro No"
+                    value={searchValue}
+                    onChange={(event) => setSearchValue(event.target.value)}
+                    sx={{
+                        flex: '0 1 210px',
+                        minWidth: 0,
+                        '& .MuiOutlinedInput-root': { height: 34 },
+                        '& .MuiInputLabel-root:not(.MuiInputLabel-shrink)': { transform: 'translate(14px, 6px) scale(1)' },
+                    }}
+                    slotProps={{
+                        htmlInput: {
+                            onKeyDown: (event) => {
+                                if (event.key !== 'Enter' && event.key !== 'Tab') return;
+                                if (event.key === 'Enter') event.preventDefault();
+                                submitSearch(event.currentTarget.value);
+                            },
+                        },
+                        input: {
+                            endAdornment: (
+                                <InputAdornment position="end">
+                                    <IconButton
+                                        size="small"
+                                        aria-label={searchTerm ? 'Clear RM Pro No search' : 'Search by RM Pro No'}
+                                        onClick={() => {
+                                            if (searchTerm) {
+                                                setSearchValue('');
+                                                submitSearch('');
+                                                return;
+                                            }
+                                            submitSearch(searchValue);
+                                        }}
+                                        sx={{ color: '#A22' }}
+                                    >
+                                        <Iconify icon={searchTerm ? 'mdi:close' : 'mdi:magnify'} width={20} />
+                                    </IconButton>
+                                </InputAdornment>
+                            ),
+                        },
+                    }}
+                />
+            </Stack>
             <Tabs
                 value={shipmentType}
                 onChange={(event, value) => {
@@ -188,7 +248,7 @@ export default function ShipmentMobileScanPage() {
                     onClose={() => setImageUploadShipment(null)}
                     onUploaded={() => {
                         setUploadSuccess(true);
-                        dispatch(getShipmentData({ shipmentType, pageNo: page, pageSize: PAGE_SIZE }));
+                        loadShipments();
                     }}
                 />
             )}
