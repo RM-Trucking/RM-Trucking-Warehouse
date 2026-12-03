@@ -1,12 +1,15 @@
 import { useUnsavedChanges } from '../../components/UnsavedChangesProvider';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Alert, Box, Button, CircularProgress, IconButton, Paper, Snackbar, Stack, TextField, Typography,
+  Alert, Badge, Box, Button, CircularProgress, IconButton, Paper, Snackbar, Stack, TextField, Typography,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from '../../redux/store';
 import { PATH_DASHBOARD } from '../../routes/paths';
+import Iconify from '../../components/iconify';
+import { ImageUploadDialog } from '../shipment/ShipmentImageUploadDialog';
+import ShipmentImageGalleryDialog from '../shipment/ShipmentImageGalleryDialog';
 import { updateWarehouseReceiptLocation } from '../../redux/slices/warehouseReceipt';
 import {
   addScannedFreightBarcode,
@@ -47,11 +50,15 @@ export default function LocationScanPage() {
   const [message, setMessage] = useState(null);
   const [notFoundSnackbarOpen, setNotFoundSnackbarOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [imageUploadOpen, setImageUploadOpen] = useState(false);
+  const [imageGalleryOpen, setImageGalleryOpen] = useState(false);
+  const [imageFiles, setImageFiles] = useState([]);
   const scanTimerRef = useRef(null);
   const barcodeInputRef = useRef(null);
   const freightInputRef = useRef(null);
   const locationInputRef = useRef(null);
   const lookupInProgressRef = useRef(false);
+  useUnsavedChanges(Boolean(selectedReceipt));
 
   const loadReceipt = async (value) => {
     const receiptNumber = String(value || '').trim();
@@ -85,9 +92,7 @@ export default function LocationScanPage() {
     setSelectedReceipt(receipt);
     setFreightWarning('');
     setLocation(receipt.location || '');
-    useUnsavedChanges(Boolean(selectedReceipt));
-
-  const requiredFreightBarcodes = getRequiredFreightBarcodes(receipt);
+    const requiredFreightBarcodes = getRequiredFreightBarcodes(receipt);
     const scannedFreightBarcode = String(response.scannedFreightBarcodeValue || '').toUpperCase();
     if (scannedFreightBarcode && !requiredFreightBarcodes.includes(scannedFreightBarcode)) {
       setMessage({ severity: 'error', text: `${scannedFreightBarcode} is not available on this warehouse receipt.` });
@@ -181,15 +186,17 @@ export default function LocationScanPage() {
     const result = await dispatch(updateWarehouseReceiptLocation({
       receiptId: selectedReceipt.receiptId || selectedReceipt.id,
       location: cleanLocation,
+      images: imageFiles,
     }));
     setSaving(false);
 
-    if (result?.error) {
+    if (result?.error || result?.success === false) {
       setMessage({ severity: 'error', text: result.message || 'Failed to update location.' });
       return;
     }
 
     setSelectedReceipt(null);
+    setImageFiles([]);
     dispatch(clearReceiptLookup());
     setLocation('');
     setMessage({ severity: 'success', text: 'Location updated successfully. Scan the next receipt.' });
@@ -317,28 +324,55 @@ export default function LocationScanPage() {
                 }}
               />
             )}
-            <TextField
-              inputRef={locationInputRef}
-              label="Location"
-              value={location}
-              onChange={(event) => setLocation(event.target.value)}
-              size="small"
-              required
-              fullWidth
-              sx={allFreightScanned ? {
-                '& .MuiOutlinedInput-root.Mui-focused': {
-                  bgcolor: '#eaf3ff',
-                  boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.18)',
-                  '& fieldset': { borderColor: '#1976d2', borderWidth: 2 },
-                },
-                '& .MuiInputLabel-root.Mui-focused': { color: '#1976d2' },
-              } : undefined}
-            />
+            <Stack direction="row" spacing={1} alignItems="center">
+              <TextField
+                inputRef={locationInputRef}
+                label="Location"
+                value={location}
+                onChange={(event) => setLocation(event.target.value)}
+                size="small"
+                required
+                sx={{
+                  flex: '0 1 225px',
+                  minWidth: 0,
+                  ...(allFreightScanned && {
+                    '& .MuiOutlinedInput-root.Mui-focused': {
+                      bgcolor: '#eaf3ff',
+                      boxShadow: '0 0 0 3px rgba(25, 118, 210, 0.18)',
+                      '& fieldset': { borderColor: '#1976d2', borderWidth: 2 },
+                    },
+                    '& .MuiInputLabel-root.Mui-focused': { color: '#1976d2' },
+                  }),
+                }}
+              />
+              <IconButton
+                aria-label="Upload image"
+                title="Upload image"
+                disabled={saving}
+                onClick={() => setImageUploadOpen(true)}
+                sx={{ color: '#111', flexShrink: 0 }}
+              >
+                <Iconify icon="mdi:image-plus" width={22} />
+              </IconButton>
+              {imageFiles.length > 0 && (
+                <IconButton
+                  aria-label={`View selected images (${imageFiles.length})`}
+                  title="View selected images"
+                  onClick={() => setImageGalleryOpen(true)}
+                  sx={{ color: '#111', flexShrink: 0 }}
+                >
+                  <Badge badgeContent={imageFiles.length} color="error">
+                    <Iconify icon="mdi:image-multiple" width={22} />
+                  </Badge>
+                </IconButton>
+              )}
+            </Stack>
             <Stack direction="row" spacing={1} justifyContent="flex-end">
               <Button
                 variant="outlined"
                 onClick={() => {
                   setSelectedReceipt(null);
+                  setImageFiles([]);
                   setFreightScanValue('');
                   setFreightWarning('');
                   setLocation('');
@@ -356,7 +390,7 @@ export default function LocationScanPage() {
                 disabled={saving || !allFreightScanned}
                 sx={{ bgcolor: '#A22', textTransform: 'none', '&:hover': { bgcolor: '#8b1c1c' } }}
               >
-                {saving ? <CircularProgress size={18} color="inherit" /> : 'Update Location'}
+                {saving ? <CircularProgress size={18} color="inherit" /> : 'Update'}
               </Button>
             </Stack>
             {!allFreightScanned && (
@@ -374,6 +408,23 @@ export default function LocationScanPage() {
             )}
           </Stack>
         </Paper>
+      )}
+      {selectedReceipt && imageUploadOpen && (
+        <ImageUploadDialog
+          reference={selectedReceipt.receiptNumber}
+          initialFiles={imageFiles}
+          allowEmpty={imageFiles.length > 0}
+          onClose={() => setImageUploadOpen(false)}
+          onUpload={setImageFiles}
+        />
+      )}
+      {selectedReceipt && imageGalleryOpen && (
+        <ShipmentImageGalleryDialog
+          reference={selectedReceipt.receiptNumber}
+          localFiles={imageFiles}
+          onClose={() => setImageGalleryOpen(false)}
+          onRemoveLocalFile={(index) => setImageFiles((files) => files.filter((_, fileIndex) => fileIndex !== index))}
+        />
       )}
       <Snackbar
         open={notFoundSnackbarOpen}

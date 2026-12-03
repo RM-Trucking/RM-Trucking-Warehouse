@@ -1059,12 +1059,74 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /api/warehouse-receipt/{receiptId}/pro-number:
+    patch:
+      tags:
+        - Receipts
+      summary: Update warehouse receipt PRO number
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: receiptId
+          schema:
+            type: integer
+          required: true
+          description: Unique warehouse receipt identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - proNumber
+              properties:
+                proNumber:
+                  type: string
+                  nullable: true
+                  example: PRO-12345
+      responses:
+        "200":
+          description: PRO number updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: PRO number updated successfully
+                  data:
+                    $ref: "#/components/schemas/WarehouseReceipt"
+        "400":
+          description: Invalid receiptId or proNumber
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Warehouse receipt not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Database update failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /api/warehouse-receipt/{receiptId}/location:
     patch:
       tags:
         - Receipts
       summary: Update warehouse receipt location
-      description: Update only the location field of a warehouse receipt. This is a targeted update for location changes without affecting other receipt properties.
+      description: Update the location and optionally upload multiple bad-freight images for the receipt.
       security:
         - bearerAuth: []
       parameters:
@@ -1082,6 +1144,20 @@ paths:
               $ref: "#/components/schemas/UpdateLocationRequest"
             example:
               location: "Warehouse B, Zone 2"
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - location
+              properties:
+                location:
+                  type: string
+                  example: "Warehouse B, Zone 2"
+                bad-freight-image:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
       responses:
         "200":
           description: Receipt location updated successfully

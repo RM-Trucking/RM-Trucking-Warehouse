@@ -1153,6 +1153,8 @@ export async function getAuditLogsForReceipt(req: Request, res: Response, conn: 
 }
 
 export async function updateWarehouseReceiptLocation(req: Request, res: Response, conn: Connection): Promise<void> {
+    const uploadedImages = Array.isArray(req.files) ? req.files : [];
+    let imagesStored = false;
     try {
         const receiptId = Array.isArray(req.params.receiptId) ? req.params.receiptId[0] : req.params.receiptId;
         const { location } = req.body;
@@ -1165,7 +1167,14 @@ export async function updateWarehouseReceiptLocation(req: Request, res: Response
             res.status(400).json({ success: false, message: "Location is required" });
             return;
         }
-        await warehouseReceiptService.updateWarehouseReceiptLocationService(conn, Number(receiptId), location, userId);
+        await warehouseReceiptService.updateWarehouseReceiptLocationService(
+            conn,
+            Number(receiptId),
+            location,
+            userId,
+            uploadedImages.map((file) => file.filename)
+        );
+        imagesStored = true;
         res.status(200).json({
             success: true,
             message: "Warehouse Receipt location updated successfully",
@@ -1174,6 +1183,10 @@ export async function updateWarehouseReceiptLocation(req: Request, res: Response
     catch (error: any) {
         logger.error("Error updating warehouse receipt location", error);
         res.status(500).json({ success: false, message: error.message });
+    } finally {
+        if (!imagesStored) {
+            await Promise.all(uploadedImages.map((file) => fs.unlink(file.path).catch(() => undefined)));
+        }
     }
 }
 
@@ -1211,6 +1224,43 @@ export async function updateWarehouseReceiptInvoiceNumber(req: Request, res: Res
     } catch (error: any) {
         logger.error("Error updating warehouse receipt invoice number", error);
         res.status(500).json({ success: false, message: "Failed to update invoice number" });
+    }
+}
+
+export async function updateWarehouseReceiptProNumber(req: Request, res: Response, conn: Connection): Promise<void> {
+    try {
+        const receiptId = Array.isArray(req.params.receiptId) ? req.params.receiptId[0] : req.params.receiptId;
+        const proNumber = req.body?.proNumber;
+        const numericReceiptId = Number(receiptId);
+
+        if (!receiptId || !/^\d+$/.test(receiptId) || !Number.isSafeInteger(numericReceiptId) || numericReceiptId <= 0) {
+            res.status(400).json({ success: false, message: "A valid receiptId is required" });
+            return;
+        }
+        if (proNumber !== null && typeof proNumber !== "string") {
+            res.status(400).json({ success: false, message: "proNumber must be a string or null" });
+            return;
+        }
+
+        const updatedReceipt = await warehouseReceiptService.updateWarehouseReceiptProNumberService(
+            conn,
+            numericReceiptId,
+            typeof proNumber === "string" ? proNumber.trim() : null
+        );
+
+        if (!updatedReceipt) {
+            res.status(404).json({ success: false, message: "Warehouse receipt not found" });
+            return;
+        }
+
+        res.status(200).json({
+            success: true,
+            message: "PRO number updated successfully",
+            data: updatedReceipt
+        });
+    } catch (error: any) {
+        logger.error("Error updating warehouse receipt PRO number", error);
+        res.status(500).json({ success: false, message: "Failed to update PRO number" });
     }
 }
 

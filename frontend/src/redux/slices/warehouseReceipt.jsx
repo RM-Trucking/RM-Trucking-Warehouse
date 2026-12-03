@@ -374,16 +374,20 @@ export function updateWarehouseReceiptInvoiceNumber({ receiptId, invoiceNumber }
   };
 }
 
-export function updateWarehouseReceiptLocation({ receiptId, location } = {}) {
+export function updateWarehouseReceiptLocation({ receiptId, location, images = [] } = {}) {
   return async () => {
     if (!receiptId) {
       return { error: true, message: 'Receipt ID is required to update location' };
     }
 
     try {
-      const response = await axios.patch(`/warehouse-receipt/${encodeURIComponent(receiptId)}/location`, {
-        location,
-      });
+      let payload = { location };
+      if (images.length) {
+        payload = new FormData();
+        payload.append('location', location);
+        images.forEach((image) => payload.append('bad-freight-image', image));
+      }
+      const response = await axios.patch(`/warehouse-receipt/${encodeURIComponent(receiptId)}/location`, payload);
 
       dispatch(slice.actions.updateWarehouseReceiptLocationSuccess({
         receiptId,

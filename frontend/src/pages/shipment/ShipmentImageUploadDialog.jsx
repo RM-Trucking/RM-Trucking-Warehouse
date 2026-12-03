@@ -37,9 +37,22 @@ const getImageName = (file) => file.name;
 
 export default function ShipmentImageUploadDialog({ shipment, initialFiles = [], onClose, onUploaded }) {
   const dispatch = useDispatch();
+  if (!shipment) return null;
+
+  return (
+    <ImageUploadDialog
+      reference={shipment.barcodeNumber || shipment.rmNumber}
+      initialFiles={initialFiles}
+      onClose={onClose}
+      onUpload={(images) => dispatch(uploadShipmentImages({ shipmentId: shipment.shipmentId ?? shipment.id, images }))}
+      onUploaded={(response) => onUploaded?.(shipment, response)}
+    />
+  );
+}
+
+export function ImageUploadDialog({ reference, initialFiles = [], allowEmpty = false, onClose, onUpload, onUploaded }) {
   const [uploading, setUploading] = useState(false);
   const uploadPendingRef = useRef(false);
-  const splitItemUploadDialogOpen = Boolean(shipment);
   const [splitItemStagedFiles, setSplitItemStagedFiles] = useState(initialFiles);
   const [splitItemDraggingFiles, setSplitItemDraggingFiles] = useState(false);
   const [splitItemCameraOpen, setSplitItemCameraOpen] = useState(false);
@@ -107,38 +120,35 @@ export default function ShipmentImageUploadDialog({ shipment, initialFiles = [],
     canvas.getContext('2d').drawImage(video, 0, 0);
     canvas.toBlob((blob) => {
       if (!blob || !mountedRef.current) return;
-      addSplitItemFilesToStage([new File([blob], `shipment-${Date.now()}.jpg`, { type: 'image/jpeg' })]);
+      addSplitItemFilesToStage([new File([blob], `image-${Date.now()}.jpg`, { type: 'image/jpeg' })]);
       handleCloseSplitItemCamera();
     }, 'image/jpeg', 0.92);
   };
   const handleUploadSplitItemImages = async () => {
     if (uploadPendingRef.current) return;
-    if (!splitItemStagedFiles.length) { setError('Please select at least one image.'); return; }
+    if (!allowEmpty && !splitItemStagedFiles.length) { setError('Please select at least one image.'); return; }
     uploadPendingRef.current = true;
     setUploading(true);
     setError('');
     try {
-      const response = await dispatch(uploadShipmentImages({
-        shipmentId: shipment?.shipmentId ?? shipment?.id,
-        images: splitItemStagedFiles,
-      }));
+      const response = await onUpload(splitItemStagedFiles);
       if (response?.error || response?.success === false) {
-        setError(response?.message || 'Failed to upload shipment images');
+        setError(response?.message || 'Failed to upload images');
         return;
       }
-      onUploaded?.(shipment, response);
+      onUploaded?.(response);
       handleCloseSplitItemCamera();
       onClose();
     } catch (error) {
-      setError(error.message || 'Failed to upload shipment images');
+      setError(error.message || 'Failed to upload images');
     } finally {
       uploadPendingRef.current = false;
       if (mountedRef.current) setUploading(false);
     }
   };
-  return <>      <Dialog open={splitItemUploadDialogOpen} onClose={handleCloseSplitItemUpload} maxWidth="md" fullWidth>
+  return <>      <Dialog open onClose={handleCloseSplitItemUpload} maxWidth="md" fullWidth>
         <DialogTitle sx={{ fontWeight: 700, fontSize: 16, pr: 5 }}>
-          Image Upload - {shipment?.barcodeNumber || shipment?.rmNumber || '-'}
+          Image Upload - {reference || '-'}
           <IconButton
             onClick={handleCloseSplitItemUpload}
             disabled={uploading}
@@ -275,7 +285,7 @@ export default function ShipmentImageUploadDialog({ shipment, initialFiles = [],
             variant="contained"
             size="small"
             onClick={handleUploadSplitItemImages}
-            disabled={uploading || !splitItemStagedFiles.length}
+            disabled={uploading || (!allowEmpty && !splitItemStagedFiles.length)}
             sx={{ ...actionBtnSx, height: 32 }}
           >
             {uploading && <CircularProgress size={16} color="inherit" sx={{ mr: 1 }} />}
