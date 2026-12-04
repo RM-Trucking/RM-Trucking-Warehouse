@@ -1,5 +1,6 @@
 import './config/env'; // load env first
 import express, { Express, Request, Response, NextFunction } from 'express';
+import cookieParser from 'cookie-parser';
 import { Server } from 'http';
 import swaggerUi from 'swagger-ui-express';
 import swaggerJsdoc from 'swagger-jsdoc';
@@ -123,25 +124,31 @@ function mountUploadStaticRoute(routePath: string, directoryPath: string | undef
 // ============================================================================
 
 // CORS middleware
+const allowedOrigins = process.env.CORS_ALLOWED_ORIGINS?.split(',') || ['http://localhost:4000'];
+
 app.use(cors({
-    origin: '*', // You can restrict this to specific origins if needed
+    origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)),
+    credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Request-ID'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Request-ID', 'X-CSRF-Token'],
     exposedHeaders: ['X-Request-ID'],
 }));
 
-// Security headers
+const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 app.use((req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('X-XSS-Protection', '1; mode=block');
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    const origin = req.get('origin');
+    const requestOrigin = `${req.protocol}://${req.get('host')}`;
+    if (unsafeMethods.has(req.method) && origin && origin !== requestOrigin && !allowedOrigins.includes(origin)) {
+        res.status(403).json({ success: false, message: 'Request origin is not allowed' });
+        return;
+    }
     next();
 });
 
 // Body parsers
 app.use(express.json({ limit: '100mb' }));
 app.use(express.urlencoded({ extended: true, limit: '100mb' }));
+app.use(cookieParser());
 
 // Request ID middleware (for tracing)
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -189,7 +196,19 @@ const use = (fn: any) => (req: any, res: any, next: any) =>
 // ============================================================================
 // SWAGGER SETUP
 // ============================================================================
-const swaggerSpec = swaggerJsdoc(swaggerOptions);
+const swaggerSpec = swaggerJsdoc(swaggerOptions) as Record<string, any>;
+delete swaggerSpec.security;
+if (swaggerSpec.components) delete swaggerSpec.components.securitySchemes;
+
+const swaggerMethods = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace']);
+for (const pathItem of Object.values(swaggerSpec.paths ?? {})) {
+    if (!pathItem || typeof pathItem !== 'object') continue;
+    for (const [method, operation] of Object.entries(pathItem)) {
+        if (swaggerMethods.has(method) && operation && typeof operation === 'object') {
+            delete (operation as { security?: unknown }).security;
+        }
+    }
+}
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // ============================================================================

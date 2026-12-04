@@ -3,12 +3,17 @@
  * Centralized email sending with database procedure integration
  */
 
-import { db } from '../../config/db2';
-import { SCHEMA } from '../../config/db2';
+import { db, SCHEMA } from '../../config/db2';
 import { EmailTask, EmailTemplates, ReceiptStatusType } from '../types/status-events';
 
+export interface EmailDeliveryResult {
+    sent: boolean;
+    message?: string;
+    provider?: string;
+}
+
 // Email configuration
-const FROM_EMAIL = process.env.EMAIL_FROM || 'CFSAIREXPORT@RMTRUCKING.COM';
+const FROM_EMAIL = process.env.EMAIL_FROM || process.env.SMTP_FROM || 'CFSAIREXPORT@RMTRUCKING.COM';
 
 // Email status templates - can be customized per status
 const EMAIL_TEMPLATES: EmailTemplates = {
@@ -105,8 +110,8 @@ export async function callEmailProcedure(
     body: string,
     attachmentPath?: string
 ): Promise<any> {
+    const connection = await db();
     try {
-        const connection = await db();
         const from = FROM_EMAIL;
         const params = [
             from,
@@ -117,22 +122,53 @@ export async function callEmailProcedure(
             ' ' // Additional parameter if needed
         ];
 
-        console.info(`📧 Sending email: from=${from}, to=${to}, subject="${subject}", body="${body}", attachmentPath="${attachmentPath || ' '}"`);
-
         const result = await connection.callProcedure(null, SCHEMA, 'SNDMULMAI1', params);
 
-        console.info('✅ Email sent successfully:', { to, subject });
+        console.info('Email sent successfully:', { to, subject });
         return result;
     } catch (error) {
         console.error('❌ Email delivery failed:', {
             to,
             subject,
-            body,
-            attachmentPath,
             error: error instanceof Error ? error.message : String(error)
         });
         throw error;
+    } finally {
+        await connection.close();
     }
+}
+
+export async function sendEmail(
+    to: string,
+    subject: string,
+    body: string,
+    attachmentPath?: string,
+): Promise<EmailDeliveryResult> {
+    if (!to?.trim() || !subject?.trim() || !body?.trim()) {
+        throw new Error('Recipient, subject, and body are required');
+    }
+    if (!isValidEmail(to.trim())) {
+        throw new Error('A valid recipient email address is required');
+    }
+
+    await callEmailProcedure(to.trim(), subject, body, attachmentPath);
+    return {
+        sent: true,
+        provider: 'db2-email-procedure',
+        message: `Email sent to ${to.trim()}`,
+    };
+}
+
+export async function sendPasswordResetOtpEmail(
+    email: string,
+    otp: string,
+    expiryMinutes: number,
+): Promise<EmailDeliveryResult> {
+    if (!otp) throw new Error('Email address and OTP are required');
+    const subject = 'Password reset code';
+    const body = `Your password reset code is ${otp}. It expires in ${expiryMinutes} minutes. If you did not request a reset, ignore this email.`;
+    const result = await sendEmail(email, subject, body);
+    return { ...result, message: 'Password reset code sent' };
 }
 
 /**

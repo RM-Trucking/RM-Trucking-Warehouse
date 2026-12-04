@@ -1,0 +1,144 @@
+openapi: 3.0.0
+info:
+  title: Authentication API
+  version: 1.0.0
+  description: Login, logout, session refresh, and password recovery.
+tags:
+  - name: Authorization
+    description: Authentication and password recovery operations.
+paths:
+  /api/authorization/login:
+    post:
+      tags:
+        - Authorization
+      summary: Authenticate using login username or email
+      description: Send one identifier and a password. On success, the server sets HttpOnly access and refresh cookies. Email login returns HTTP 409 when multiple accounts share that email; use the login username instead.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              identifier: john.doe-or-john.doe@warehouse.local
+              password: MySecurePass123
+      responses:
+        "200":
+          description: Login successful; HttpOnly access and refresh cookies are set
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  authenticated: true
+        "409":
+          description: Multiple accounts use the supplied email; log in using loginUserName instead
+        "401":
+          description: Invalid credentials
+  /api/authorization/refresh:
+    post:
+      tags:
+        - Authorization
+      summary: Refresh the access token
+      description: Reads the HttpOnly refresh cookie and sets a new access cookie. The refresh cookie is unchanged.
+      responses:
+        "200":
+          description: New access cookie issued
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  authenticated: true
+        "401":
+          description: Missing or expired refresh cookie
+  /api/authorization/session:
+    get:
+      tags:
+        - Authorization
+      summary: Get the current session
+      description: Requires the HttpOnly access cookie and loads the current user, role/station names, and permission details for UI initialization.
+      responses:
+        "200":
+          description: Current authenticated user and permissions
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  user:
+                    userId: 7
+                    userName: Jane Smith
+                    loginUserName: jane.smith
+                    email: jane.smith@rmtrucking.com
+                    userType: EMPLOYEE
+                    customerId: null
+                    roles: []
+                    permissions: []
+        "401":
+          description: Missing or invalid access cookie
+  /api/authorization/logout:
+    post:
+      tags:
+        - Authorization
+      summary: Log out
+      description: Clears the access and refresh cookies.
+      responses:
+        "200":
+          description: Authentication cookies cleared
+  /api/authorization/forgot-password:
+    post:
+      tags:
+        - Authorization
+      summary: Request a password reset OTP
+      description: Identifies the account by loginUserName and sends the OTP to the email address stored on that account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              loginUserName: john.doe
+      responses:
+        "200":
+          description: Reset email sent, if an active account matches
+  /api/authorization/validate-reset-token:
+    post:
+      tags:
+        - Authorization
+      summary: Validate a password reset OTP
+      description: On success, returns a short-lived resetToken to authorize one password reset.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              loginUserName: john.doe
+              otp: "123456"
+      responses:
+        "200":
+          description: OTP valid; short-lived reset token returned
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  valid: true
+                  resetToken: eyJhbGciOi...
+        "400":
+          description: Invalid or expired OTP
+  /api/authorization/reset-password:
+    post:
+      tags:
+        - Authorization
+      summary: Reset a password using a verified reset token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              resetToken: eyJhbGciOi...
+              newPassword: NewSecurePass456
+              confirmPassword: NewSecurePass456
+      responses:
+        "200":
+          description: Password reset successful
+        "400":
+          description: Invalid reset token or passwords do not match

@@ -60,6 +60,8 @@ DB2_LIBRARY=RANDM_LCL
 ENVIRONMENT=qa
 PORT=5501
 JWT_EXPIRY=36000s
+CORS_ALLOWED_ORIGINS=http://localhost:4001,http://localhost:5173,http://192.168.180.2:5501,http://localhost:4000
+RESET_OTP_SECRET=your-otp-secret-key
 PRO_DETAIL_PATH=/home/FTP/PRODETAIL
 FREIGHT_IMAGE_PATH=/home/warehouse-app-docs/freight-images
 BAD_FREIGHT_IMAGE_PATH=/home/warehouse-app-docs/bad-freight-images
@@ -100,7 +102,10 @@ echo "Files pushed..."
 sshpass -p "$password" ssh "$REMOTE_USER"@"$REMOTE_HOST" << EOF
 export PATH=/QOpenSys/pkgs/bin:\$PATH
 cd $REMOTE_BASE || exit 0
-rm -rf server frontend || true
+  cd dist/server || exit 0
+  npx pm2 delete "New-Warehouse-QA" || true
+cd $REMOTE_BASE
+rm -rf dist || true
 EOF
 
 echo "Clean up on server done....."
@@ -120,7 +125,7 @@ export PATH=/QOpenSys/pkgs/bin:\$PATH
 cd $REMOTE_BASE/dist/server
 npm ci --omit=dev
 export NODE_ENV=production
-npx pm2 restart "New-Warehouse-QA" || npx pm2 start index.js --name "New-Warehouse-QA"
+npx pm2 start index.js --name "New-Warehouse-QA"
 npx pm2 save
 EOF
 

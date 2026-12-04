@@ -6,16 +6,6 @@ export const swaggerOptions = {
             version: '1.0.0',
             description: 'API documentation for R&M Trucking Backend',
         },
-        components: {
-            securitySchemes: {
-                bearerAuth: {
-                    type: 'http',
-                    scheme: 'bearer',
-                    bearerFormat: 'JWT',
-                },
-            },
-        },
-        security: [{ bearerAuth: [] }],
     },
     apis: [__dirname + '/../swagger/*.yaml'],
 };

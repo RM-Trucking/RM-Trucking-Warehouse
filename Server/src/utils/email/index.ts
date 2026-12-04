@@ -10,6 +10,8 @@ export { ReceiptStatus, type ReceiptStatusType } from '../types/status-events';
 // Email Service
 export {
     generateEmailTemplate,
+    sendEmail,
+    sendPasswordResetOtpEmail,
     sendStatusUpdateEmail,
     callEmailProcedure,
     validateEmailTask,
