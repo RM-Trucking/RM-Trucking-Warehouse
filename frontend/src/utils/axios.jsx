@@ -21,67 +21,72 @@ const softRedirect = (path) => {
 
 // ----------------------------------------------------------------------
  
-const axiosInstance = axios.create({ baseURL: HOST_API_KEY });
- 
-// Request Interceptor to attach the header
-axiosInstance.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('accessToken');
-    if (token && token !== 'undefined' && token !== 'null') {
-      // Ensure there is exactly ONE space between 'Bearer' and the token
-      config.headers.Authorization = `Bearer ${token.trim()}`;
-    }
+const axiosInstance = axios.create({ baseURL: HOST_API_KEY, withCredentials: true });
+const isAuthorizationRequest = (config) => config?.url?.startsWith('/authorization/');
+
+let onSessionExpired;
+let pendingRefresh;
+
+export const setSessionExpiredHandler = (handler) => {
+  onSessionExpired = handler;
+};
+
+export const refreshCookieSession = () => {
+  if (!pendingRefresh) {
+    pendingRefresh = axiosInstance.post('/authorization/refresh')
+      .then(({ data }) => {
+        if (data?.success === false || data?.data?.authenticated === false) {
+          throw new Error('Session refresh failed');
+        }
+        return data?.data;
+      })
+      .finally(() => {
+        pendingRefresh = null;
+      });
+  }
+  return pendingRefresh;
+};
+
+axiosInstance.interceptors.request.use((config) => {
+  if (isAuthorizationRequest(config)) {
+    config.headers.delete('Authorization');
     return config;
-  },
-  (error) => Promise.reject(error)
-);
- 
+  }
+
+  const token = localStorage.getItem('accessToken');
+  if (token && token !== 'undefined' && token !== 'null') {
+    config.headers.Authorization = `Bearer ${token.trim()}`;
+  }
+  return config;
+});
+
 axiosInstance.interceptors.response.use(
   (response) => response,
   async (error) => {
- 
-    // const originalRequest = error.config;
-    // // 2. CHECK FOR 401 AND RETRY FLAG
-    // if (error.response?.status === 401 && !originalRequest._retry) {
-    //   originalRequest._retry = true;
- 
-    //   try {
-    //     const refreshToken = localStorage.getItem('refreshToken');
- 
-    //     // 3. CALL REFRESH (Use base 'axios' to avoid interceptor loops)
-    //     const response = await axios.post(`${HOST_API_KEY}/maintenance/auth/refresh`, {
-    //       refreshToken
-    //     });
- 
-    //     const { accessToken, refreshToken: newRefreshToken } = response.data.data;
- 
-    //     // 4. CRITICAL: Update storage and restart timers
-    //     setSession(accessToken, newRefreshToken);
- 
-    //     // 5. RETRY ORIGINAL REQUEST
-    //     originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-    //     return axiosInstance(originalRequest);
- 
-    //   } catch (refreshError) {
-    //     // 6. HARD FAIL: Clear everything and force login
-    //     setSession(null);
-    //     softRedirect(PATH_AUTH.login);
-    //     return Promise.reject(refreshError);
-    //   }
-    // }
- 
-    // for invalid token
-    if (error.response?.data?.error === 'Invalid or expired token' || error.response?.status === 403 || error.response?.status === 401) {
-      // Clear tokens from localStorage via your utility
+    const { config, response } = error;
+    const invalidToken = response?.status === 401 || response?.data?.error === 'Invalid or expired token';
+    const hasLegacyToken = Boolean(localStorage.getItem('accessToken'));
+
+    if (!isAuthorizationRequest(config) && (invalidToken || (hasLegacyToken && response?.status === 403))) {
+      if (config && !config._retry && !hasLegacyToken) {
+        config._retry = true;
+        try {
+          await refreshCookieSession();
+          return axiosInstance(config);
+        } catch {
+          // The refresh endpoint rejected the session.
+        }
+      }
+
       setSession(null);
-      // Soft navigation — no full page reload
+      onSessionExpired?.();
       if (!window.location.pathname.includes(PATH_AUTH.login)) {
         softRedirect(PATH_AUTH.login);
       }
     }
-    return Promise.reject((error.response && error.response.data) || 'Something went wrong');
+
+    return Promise.reject(response?.data || 'Something went wrong');
   }
 );
- 
-export default axiosInstance;
 
+export default axiosInstance;

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Iconify from '../../../components/iconify';
-import { Stack, IconButton, MenuItem } from "@mui/material";
+import { Alert, Stack, IconButton, MenuItem, Snackbar } from "@mui/material";
 // Preserve the header's store initialization order while slices import the store.
 import '../../../redux/store';
 
@@ -16,6 +16,7 @@ export default function UserAccount() {
         
     const [openPopover, setOpenPopover] = useState(false);
     const [anchorEl, setAnchorEl] = useState(null);
+    const [logoutError, setLogoutError] = useState(false);
 
     const handleUserMenu = (event) => {
         setOpenPopover(true);
@@ -27,8 +28,12 @@ export default function UserAccount() {
     };
     const handleClickedItem = async (event) => {
         if (event?.target?.id === 'logout') {
-            await logout();
-            navigate(PATH_AUTH.login, { replace: true });
+            try {
+                await logout();
+                navigate(PATH_AUTH.login, { replace: true });
+            } catch {
+                setLogoutError(true);
+            }
         }
         setOpenPopover(false);
         setAnchorEl(null);
@@ -53,6 +58,9 @@ export default function UserAccount() {
                     </MenuItem>
                 </Stack>
             </MenuPopover>
+            <Snackbar open={logoutError} autoHideDuration={6000} onClose={() => setLogoutError(false)}>
+                <Alert severity="error">Unable to sign out. Please try again.</Alert>
+            </Snackbar>
         </Stack>
     );
 }

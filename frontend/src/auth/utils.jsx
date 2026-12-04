@@ -112,6 +112,7 @@ export const setSession = (accessToken, refreshToken) => {
     const { exp } = jwtDecode(accessToken);
     handleTokenRefresh(exp); 
   } else {
+    clearTimeout(expiredTimer);
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     delete axios.defaults.headers.common.Authorization;
@@ -121,8 +122,9 @@ export const setSession = (accessToken, refreshToken) => {
 
 // ----------------------------------------------------------------------
 
+let expiredTimer;
+
 export const handleTokenRefresh = (exp) => {
-  let expiredTimer;
 
   const currentTime = Date.now();
   const timeLeft = exp * 1000 - currentTime;
