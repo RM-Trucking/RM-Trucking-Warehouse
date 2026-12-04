@@ -1,7 +1,7 @@
 import { Connection } from "odbc"; // adjust to your DB library
 import * as enrouteDB from "../../database/en-route";
 import * as warehouseReceiptDB from "../../database/warehouse-receipt";
-import * as userDB from "../../database/maintanance/auth";
+import * as userDB from "../../database/authorization/authorizationRepository";
 import * as customerDB from "../../database/maintanance/customer";
 import {
     CreateEnroutePayload,

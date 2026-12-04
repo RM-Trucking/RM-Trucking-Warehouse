@@ -53,6 +53,11 @@ export async function getUserById(conn: Connection, userId: number): Promise<Use
     return rows[0] ? mapUserRecord(rows[0]) : null;
 }
 
+export async function getUserName(conn: Connection, userId: number): Promise<string> {
+    const rows = await conn.query(`SELECT "userName" FROM ${users} WHERE "userId" = ?`, [userId]) as any[];
+    return rows.length ? String(rows[0].userName ?? rows[0].USERNAME ?? `User-${userId}`) : `User-${userId}`;
+}
+
 export async function getUserByLoginName(conn: Connection, loginUserName: string): Promise<UserRecord | null> {
     const rows = (await conn.query(`SELECT * FROM ${users} WHERE UPPER("loginUserName") = UPPER(?)`, [loginUserName])) as any[];
     return rows[0] ? mapUserRecord(rows[0]) : null;

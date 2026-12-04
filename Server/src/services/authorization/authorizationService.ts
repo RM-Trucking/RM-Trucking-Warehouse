@@ -34,6 +34,7 @@ export interface TokenPair {
     accessToken: string;
     refreshToken: string;
     firstLogin: 'Y' | 'N';
+    resetToken?: string;
 }
 
 const JWT_SECRET = process.env.JWT_SECRET || 'authorization-secret';
@@ -176,7 +177,12 @@ export async function login(conn: Connection, input: LoginRequest): Promise<Toke
 export function generateTokenPair(user: User): TokenPair {
     const accessToken = generateAccessToken(user);
     const refreshToken = jwt.sign({ userId: user.userId, type: 'refresh' }, REFRESH_SECRET, { expiresIn: REFRESH_TOKEN_TTL } as any);
-    return { accessToken, refreshToken, firstLogin: user.firstLogin ?? 'N' };
+    const firstLogin = user.firstLogin ?? 'N';
+    const resetToken = firstLogin === 'Y'
+        ? jwt.sign({ userId: user.userId, type: 'first-login-password-reset' }, RESET_OTP_SECRET, { expiresIn: RESET_PASSWORD_TOKEN_TTL } as any)
+        : undefined;
+
+    return { accessToken, refreshToken, firstLogin, resetToken };
 }
 
 function generateAccessToken(user: User): string {
@@ -268,26 +274,33 @@ export async function resetPassword(
     if (!newPassword || newPassword.length < 8) throw new Error('Password must be at least 8 characters long');
     if (newPassword !== confirmPassword) throw new Error('New password and confirmation do not match');
 
-    let payload: { userId: number; resetOtpId: number; type: string };
+    let payload: { userId: number; resetOtpId?: number; type: string };
     try {
-        payload = jwt.verify(resetToken, RESET_OTP_SECRET) as { userId: number; resetOtpId: number; type: string };
+        payload = jwt.verify(resetToken, RESET_OTP_SECRET) as { userId: number; resetOtpId?: number; type: string };
     } catch {
         throw new Error('Invalid or expired password reset token');
     }
-    if (payload.type !== 'password-reset' || !Number.isSafeInteger(payload.userId) || !Number.isSafeInteger(payload.resetOtpId)) {
-        throw new Error('Invalid or expired password reset token');
-    }
+
     const user = await authorizationRepository.getUserById(conn, payload.userId);
-    if (!user || user.activeStatus !== 'Y') throw new Error('Invalid or expired password reset token');
-    const challenge = await authorizationRepository.getPendingResetOtpById(conn, user.userId, payload.resetOtpId);
-    if (!challenge || Number(challenge.attemptCount ?? challenge.ATTEMPTCOUNT) >= RESET_OTP_MAX_ATTEMPTS) {
+    if (!Number.isSafeInteger(payload.userId) || !user || user.activeStatus !== 'Y') {
         throw new Error('Invalid or expired password reset token');
     }
 
     await conn.beginTransaction();
     try {
-        const consumed = await authorizationRepository.consumeResetOtp(conn, payload.resetOtpId);
-        if (!consumed) throw new Error('Password reset token has already been used');
+        if (payload.type === 'first-login-password-reset') {
+            if (user.firstLogin !== 'Y') throw new Error('First login password reset is no longer required');
+        } else if (payload.type === 'password-reset' && Number.isSafeInteger(payload.resetOtpId)) {
+            const challenge = await authorizationRepository.getPendingResetOtpById(conn, user.userId, payload.resetOtpId as number);
+            if (!challenge || Number(challenge.attemptCount ?? challenge.ATTEMPTCOUNT) >= RESET_OTP_MAX_ATTEMPTS) {
+                throw new Error('Invalid or expired password reset token');
+            }
+            const consumed = await authorizationRepository.consumeResetOtp(conn, payload.resetOtpId as number);
+            if (!consumed) throw new Error('Password reset token has already been used');
+        } else {
+            throw new Error('Invalid or expired password reset token');
+        }
+
         await authorizationRepository.updatePassword(conn, user.userId, createPasswordHash(newPassword));
         await conn.commit();
     } catch (error) {

@@ -1,7 +1,7 @@
 import { Connection } from "odbc";
 import { WarehouseReceipt, WarehouseReceiptTemp, FreightInfo, AuditLog, WarehouseReceiptRate, WarehouseReceiptFreightImage, WarehouseReceiptDocuments } from "../../entities/warehouse-receipt";
 import { SCHEMA } from "../../config/db2";
-import { getUserName } from "../maintanance";
+import { getUserName } from "../authorization/authorizationRepository";
 import { fromUtcDate, toUtcDate } from "../../utils/dateFormater";
 
 type WarehouseReceiptListItem = WarehouseReceipt & {

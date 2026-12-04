@@ -3,7 +3,7 @@ import * as idVerificationDB from "../../database/id-verification";
 import * as enrouteDB from "../../database/en-route";
 import * as entityDB from "../../database/maintanance/entity";
 import * as noteDB from "../../database/maintanance/note";
-import * as userDB from "../../database/maintanance/auth";
+import * as userDB from "../../database/authorization/authorizationRepository";
 import * as warehouseReceiptDB from "../../database/warehouse-receipt";
 import { CreateIDVerification, CreateProDetail, Driver, IDVerification, IDVerificationProDetail, FreightDetailInput, ReceiptSummary } from "../../entities/id-verification";
 import { WarehouseReceiptTemp, WarehouseReceipt } from "../../entities/warehouse-receipt";

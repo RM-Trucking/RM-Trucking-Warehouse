@@ -7,7 +7,7 @@ import * as shipmentDB from "../../database/shipment";
 import * as entityDB from "../../database/maintanance/entity";
 import * as customerDB from "../../database/maintanance/customer";
 import * as noteDB from "../../database/maintanance/note";
-import * as userDB from "../../database/maintanance/auth";
+import * as userDB from "../../database/authorization/authorizationRepository";
 import * as warehouseReceiptDB from "../../database/warehouse-receipt";
 import ExcelJS from "exceljs";
 import { emitAuditLog } from "../../utils/email";

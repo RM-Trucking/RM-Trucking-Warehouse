@@ -9,7 +9,7 @@ import * as entityDB from "../../database/maintanance/entity";
 import * as noteDB from "../../database/maintanance/note";
 import * as customerDB from "../../database/maintanance/customer";
 import * as carrierDB from "../../database/maintanance/carrier";
-import * as userDB from "../../database/maintanance/auth";
+import * as userDB from "../../database/authorization/authorizationRepository";
 import { emitAuditLog, emitEmail, sendStatusUpdateEmail } from "../../utils/email";
 import { WarehouseReceipt, FreightInfo, AuditLog, WarehouseReceiptRate, WarehouseReceiptTemp } from "../../entities/warehouse-receipt";
 import { getProDetailFromCsv, validateProCsvData, findProCsvFile, ProCsvData } from "../../utils/pro-csv-handler";
