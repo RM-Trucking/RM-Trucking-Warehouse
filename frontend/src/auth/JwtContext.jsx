@@ -2,7 +2,7 @@ import PropTypes from 'prop-types';
 import { jwtDecode } from "jwt-decode";
 import { createContext, useEffect, useReducer, useCallback } from 'react';
 // utils
-import axios from '../utils/axios';
+import axios, { refreshCookieSession, setSessionExpiredHandler } from '../utils/axios';
 //
 import { isValidToken, setSession } from './utils';
 
@@ -14,9 +14,13 @@ import { isValidToken, setSession } from './utils';
 
 // ----------------------------------------------------------------------
 
+const PASSWORD_RESET_REQUIRED = 'firstLoginPasswordResetRequired';
+
 const initialState = {
   isInitialized: false,
   isAuthenticated: false,
+  requiresPasswordReset: false,
+  firstLoginResetToken: null,
   user: null,
 };
 
@@ -25,13 +29,17 @@ const reducer = (state, action) => {
     return {
       isInitialized: true,
       isAuthenticated: action.payload.isAuthenticated,
+      requiresPasswordReset: action.payload.requiresPasswordReset ?? false,
+      firstLoginResetToken: action.payload.firstLoginResetToken ?? null,
       user: action.payload.user,
     };
   }
   if (action.type === 'LOGIN') {
     return {
       ...state,
-      isAuthenticated: true,
+      isAuthenticated: !action.payload.requiresPasswordReset,
+      requiresPasswordReset: action.payload.requiresPasswordReset,
+      firstLoginResetToken: action.payload.firstLoginResetToken,
       user: action.payload.user,
     };
   }
@@ -39,6 +47,8 @@ const reducer = (state, action) => {
     return {
       ...state,
       isAuthenticated: true,
+      requiresPasswordReset: false,
+      firstLoginResetToken: null,
       user: action.payload.user,
     };
   }
@@ -46,6 +56,8 @@ const reducer = (state, action) => {
     return {
       ...state,
       isAuthenticated: false,
+      requiresPasswordReset: false,
+      firstLoginResetToken: null,
       user: null,
     };
   }
@@ -70,37 +82,20 @@ export function AuthProvider({ children }) {
     try {
       const accessToken = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : '';
       let user = null;
+      let requiresPasswordReset = false;
+      let firstLoginResetToken = null;
       if (accessToken && isValidToken(accessToken)) {
         setSession(accessToken);
-        axios.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
-        try {
-          user = jwtDecode(accessToken);
-          console.log(user);
-          // You can now access properties like decoded.foo, decoded.exp, etc.
-
-        } catch (error) {
-          console.error("Failed to decode token:", error.message);
-          // Handles cases where the token is invalid or malformed
-        }
-
-        dispatch({
-          type: 'INITIAL',
-          payload: {
-            isAuthenticated: true,
-            user,
-          },
-        });
+        user = jwtDecode(accessToken);
       } else {
-        dispatch({
-          type: 'INITIAL',
-          payload: {
-            isAuthenticated: false,
-            user: null,
-          },
-        });
+        setSession(null);
+        const session = await refreshCookieSession();
+        requiresPasswordReset = session?.firstLogin === 'Y' ||
+          (session?.firstLogin !== 'N' && localStorage.getItem(PASSWORD_RESET_REQUIRED) === 'true');
+        if (requiresPasswordReset) firstLoginResetToken = session?.resetToken ?? null;
       }
-    } catch (error) {
-      console.error(error);
+      dispatch({ type: 'INITIAL', payload: { isAuthenticated: !requiresPasswordReset, requiresPasswordReset, firstLoginResetToken, user } });
+    } catch {
       dispatch({
         type: 'INITIAL',
         payload: {
@@ -112,25 +107,35 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    setSessionExpiredHandler(() => dispatch({ type: 'LOGOUT' }));
     initialize();
+    return () => setSessionExpiredHandler(null);
   }, [initialize]);
 
   // LOGIN
   const login = async (email, password) => {
-    const response = await axios.post('maintenance/auth/login', {
-      loginUserName: email,
+    const response = await axios.post('/authorization/login', {
+      identifier: email,
       password,
     });
-    console.log(response);
-    const { accessToken, refreshToken, user } = response.data.data;
+    if (response.data?.success !== true || response.data?.data?.authenticated !== true) {
+      const message = response.data?.message;
+      throw new Error(typeof message === 'string' ? message : '');
+    }
 
-    setSession(accessToken, refreshToken);
-    axios.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
+    setSession(null);
+    const requiresPasswordReset = response.data.data.firstLogin === 'Y';
+    if (requiresPasswordReset) {
+      localStorage.setItem(PASSWORD_RESET_REQUIRED, 'true');
+    } else {
+      localStorage.removeItem(PASSWORD_RESET_REQUIRED);
+    }
     dispatch({
       type: 'LOGIN',
       payload: {
-        isAuthenticated: true,
-        user,
+        requiresPasswordReset,
+        firstLoginResetToken: requiresPasswordReset ? response.data.data.resetToken ?? null : null,
+        user: null,
       },
     });
   };
@@ -157,7 +162,14 @@ export function AuthProvider({ children }) {
 
   // LOGOUT
   const logout = async () => {
+    if (!localStorage.getItem('accessToken')) {
+      const response = await axios.post('/authorization/logout');
+      if (response.data?.success === false) {
+        throw new Error('Logout failed');
+      }
+    }
     setSession(null);
+    localStorage.removeItem(PASSWORD_RESET_REQUIRED);
     dispatch({
       type: 'LOGOUT',
     });

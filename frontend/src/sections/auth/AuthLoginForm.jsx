@@ -1,27 +1,36 @@
 ﻿import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Alert, Box, Button, IconButton, InputAdornment, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton, InputAdornment, TextField, Typography } from '@mui/material';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
 import ArrowBackOutlined from '@mui/icons-material/ArrowBackOutlined';
 import VerifiedUserRounded from '@mui/icons-material/VerifiedUserRounded';
 import GppMaybeRounded from '@mui/icons-material/GppMaybeRounded';
 import { useAuthContext } from '../../auth/useAuthContext';
+import axios from '../../utils/axios';
 import { useEffect } from 'react';
 import ResetPasswordForm from './ResetPasswordForm';
 
+const OTP_RESEND_DELAY_SECONDS = 180;
+
 export default function AuthLoginForm() {
-  const { login } = useAuthContext();
+  const { login, logout, requiresPasswordReset, firstLoginResetToken } = useAuthContext();
   const [loginError, setLoginError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showRecovery, setShowRecovery] = useState(false);
   const [showOtp, setShowOtp] = useState(false);
-  const [otpVerified, setOtpVerified] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const otpVerified = Boolean(resetToken);
   const [showReset, setShowReset] = useState(false);
-  const [recoveryMessage, setRecoveryMessage] = useState('');
-  const recoveryForm = useForm({ defaultValues: { email: '' } });
+  const [otpConfirmation, setOtpConfirmation] = useState('');
+  const [recoveryError, setRecoveryError] = useState('');
+  const [isResending, setIsResending] = useState(false);
+  const [resendAvailableAt, setResendAvailableAt] = useState(0);
+  const [resendSecondsLeft, setResendSecondsLeft] = useState(0);
+  const [recoveryUsername, setRecoveryUsername] = useState('');
+  const recoveryForm = useForm({ defaultValues: { username: '' } });
   const otpForm = useForm({ defaultValues: { code: '' } });
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
+  const { register, handleSubmit, resetField, formState: { errors, isSubmitting } } = useForm({
     defaultValues: { email: '', password: '' },
   });
 
@@ -31,12 +40,77 @@ export default function AuthLoginForm() {
     return () => clearTimeout(timer);
   }, [otpVerified]);
 
+  useEffect(() => {
+    if (!showOtp || !resendAvailableAt) return undefined;
+
+    const timer = setInterval(() => {
+      const secondsLeft = Math.max(0, Math.ceil((resendAvailableAt - Date.now()) / 1000));
+      setResendSecondsLeft(secondsLeft);
+      if (secondsLeft === 0) clearInterval(timer);
+    }, 250);
+
+    return () => clearInterval(timer);
+  }, [showOtp, resendAvailableAt]);
+
   const submitForm = async (data) => {
     setLoginError('');
     try {
       if (login) await login(data.email, data.password);
+      resetField('password');
+    } catch (error) {
+      const message = typeof error?.message === 'string' ? error.message.trim() : '';
+      setLoginError(message || 'Unable to sign in. Please check your credentials and try again.');
+    }
+  };
+
+  const requestOtp = async ({ username, resend = false }) => {
+    setRecoveryError('');
+    setIsResending(resend);
+    try {
+      const { data } = await axios.post('/authorization/forgot-password', {
+        loginUserName: username.trim(),
+      });
+      if (data?.success === false) {
+        throw new Error('OTP request failed');
+      }
+      setResendAvailableAt(Date.now() + OTP_RESEND_DELAY_SECONDS * 1000);
+      setResendSecondsLeft(OTP_RESEND_DELAY_SECONDS);
+      setRecoveryUsername(username.trim());
+      const { message, maskedEmail } = data?.data ?? {};
+      const confirmation = message || 'A password reset code has been sent to your registered email.';
+      setOtpConfirmation(maskedEmail && !confirmation.includes(maskedEmail)
+        ? `${confirmation} (${maskedEmail})`
+        : confirmation);
+      otpForm.reset();
+      setResetToken('');
+      setShowOtp(true);
     } catch {
-      setLoginError('Unable to sign in. Please check your credentials and try again.');
+      setRecoveryError('Unable to request a verification code. Please try again.');
+    } finally {
+      setIsResending(false);
+    }
+  };
+
+  const verifyOtp = async ({ code }) => {
+    try {
+      const { data } = await axios.post('/authorization/validate-reset-token', {
+        loginUserName: recoveryUsername,
+        otp: code,
+      });
+      if (data?.success === false) {
+        throw new Error('OTP verification failed');
+      }
+      const token = data?.data?.resetToken ?? data?.resetToken;
+      if (typeof token !== 'string' || !token.trim()) {
+        throw new Error('The server did not return a password reset token. Please request a new code.');
+      }
+      setResetToken(token);
+    } catch (error) {
+      setResetToken('');
+      otpForm.setError('code', {
+        type: 'server',
+        message: error?.message || 'Unable to verify the code. Please try again.',
+      });
     }
   };
 
@@ -48,13 +122,16 @@ export default function AuthLoginForm() {
     '& .MuiInputLabel-root.Mui-focused': { color: '#ad2227' },
   };
 
+  if (requiresPasswordReset) {
+    return <ResetPasswordForm onBack={logout} resetToken={firstLoginResetToken} firstLogin />;
+  }
+
   if (showReset) {
-    return <ResetPasswordForm onBack={() => {
+    return <ResetPasswordForm resetToken={resetToken} onBack={() => {
       setShowReset(false);
       setShowOtp(false);
       setShowRecovery(false);
-      setOtpVerified(false);
-      setRecoveryMessage('');
+      setResetToken('');
       setLoginError('');
       otpForm.reset();
       recoveryForm.reset();
@@ -62,6 +139,9 @@ export default function AuthLoginForm() {
   }
 
   if (showOtp) {
+    const otpControlsDisabled = isResending || otpForm.formState.isSubmitting || otpVerified;
+    const resendTime = `${Math.floor(resendSecondsLeft / 60)}:${String(resendSecondsLeft % 60).padStart(2, '0')}`;
+    const closeOtpConfirmation = () => setOtpConfirmation('');
     return (
       <Box sx={{ width: '100%', color: '#303030' }}>
         <Typography component="h1" sx={{ fontSize: 30, fontWeight: 600, lineHeight: 1.3, mb: 1 }}>Verify OTP</Typography>
@@ -69,17 +149,19 @@ export default function AuthLoginForm() {
           We’ve sent a 6-digit verification code to your email.<br />
           Please enter it below to proceed.
         </Typography>
-        <Box component="form" noValidate onSubmit={otpForm.handleSubmit(() => {
-          if (otpForm.getValues('code') === '983243') {
-            setOtpVerified(true);
-            setRecoveryMessage('');
-          } else {
-            setOtpVerified(false);
-            otpForm.setError('code', { type: 'validate', message: 'Invalid code. Please check the code and try again.' });
-          }
-        })}>
+        <Dialog open={Boolean(otpConfirmation)} onClose={closeOtpConfirmation}
+          aria-labelledby="otp-confirmation-title" aria-describedby="otp-confirmation-message">
+          <DialogTitle id="otp-confirmation-title">Verification code sent</DialogTitle>
+          <DialogContent>
+            <DialogContentText id="otp-confirmation-message">{otpConfirmation}</DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={closeOtpConfirmation} autoFocus>OK</Button>
+          </DialogActions>
+        </Dialog>
+        <Box component="form" noValidate onSubmit={otpForm.handleSubmit(verifyOtp)}>
           <TextField label="Verification Code" placeholder="Enter 6-digit OTP" variant="standard" fullWidth
-            autoComplete="one-time-code" sx={{ ...fieldStyles, mb: 3,
+            autoComplete="one-time-code" disabled={otpControlsDisabled} sx={{ ...fieldStyles, mb: 3,
               '& .MuiInputBase-root.Mui-error': { color: 'error.main' },
             }}
             slotProps={{
@@ -98,32 +180,37 @@ export default function AuthLoginForm() {
             {...otpForm.register('code', {
               required: 'Verification code is required',
               pattern: { value: /^\d{6}$/, message: 'Enter a 6-digit verification code' },
-              onChange: () => setOtpVerified(false),
+              onChange: () => setResetToken(''),
             })}
             error={!!otpForm.formState.errors.code} helperText={otpForm.formState.errors.code?.message} />
-          {recoveryMessage && <Alert severity="info" sx={{ mb: 2 }}>{recoveryMessage}</Alert>}
+          {recoveryError && <Alert severity="error" sx={{ mb: 2 }}>{recoveryError}</Alert>}
           {otpVerified && <Alert severity="success" sx={{ mb: 2 }} role="status">Verified successfully.</Alert>}
-          <Button type="submit" variant="contained" fullWidth disableElevation
+          <Button type="submit" variant="contained" fullWidth disableElevation disabled={otpControlsDisabled}
             sx={{ bgcolor: '#ad2227', '&:hover': { bgcolor: '#921d22' }, borderRadius: '4px', minHeight: 42, fontSize: 15, fontWeight: 400, textTransform: 'none' }}>
-            {otpForm.formState.errors.code ? 'Verify again' : 'Verify OTP'}
+            {otpForm.formState.isSubmitting ? 'Verifying...' : 'Verify OTP'}
           </Button>
         </Box>
         <Box sx={{ mt: 3, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
           <Typography sx={{ fontSize: 13, color: '#858585' }}>Didn’t receive the code?</Typography>
-          <Button type="button" onClick={() => {
-            setOtpVerified(false);
-            otpForm.reset();
-            setRecoveryMessage('Demo OTP: 983243. Email delivery is not connected.');
-          }}
-            sx={{ color: '#ad2227', fontSize: 13, minWidth: 0, p: 0, textTransform: 'none' }}>Resend OTP</Button>
+          <Button type="button" disabled={otpControlsDisabled || resendSecondsLeft > 0}
+            onClick={() => requestOtp({ username: recoveryUsername, resend: true })}
+            sx={{ color: '#ad2227', fontSize: 13, minWidth: 0, p: 0, textTransform: 'none' }}>
+            {isResending ? 'Resending...' : 'Resend OTP'}
+          </Button>
+          {resendSecondsLeft > 0 && (
+            <Typography role="timer" aria-label="Time until you can resend the code" sx={{ fontSize: 13, color: '#858585' }}>
+              {resendTime}
+            </Typography>
+          )}
         </Box>
         <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2.5 }}>
           <Button type="button" startIcon={<ArrowBackOutlined sx={{ fontSize: '16px !important' }} />}
+            disabled={otpControlsDisabled}
             onClick={() => {
               setShowOtp(false);
               setShowRecovery(false);
-              setOtpVerified(false);
-              setRecoveryMessage('');
+              setResetToken('');
+              setRecoveryError('');
               otpForm.reset();
               recoveryForm.reset();
               setLoginError('');
@@ -134,43 +221,39 @@ export default function AuthLoginForm() {
     );
   }
 
-  const passwordRecoveryEnabled = false;
+  const passwordRecoveryEnabled = true;
 
   if (passwordRecoveryEnabled && showRecovery) {
     return (
       <Box sx={{ width: '100%', color: '#303030' }}>
         <Typography component="h1" sx={{ fontSize: 30, fontWeight: 600, lineHeight: 1.3, mb: 1 }}>Forgot password?</Typography>
         <Typography sx={{ fontSize: 15, color: '#858585', mb: 3 }}>
-          <Box component="span" sx={{ whiteSpace: { xs: 'normal', md: 'nowrap' } }}>Enter the email address associated with your account.</Box><br />
-          We’ll send a verification OTP to reset your password.
+          <Box component="span" sx={{ whiteSpace: { xs: 'normal', md: 'nowrap' } }}>Enter the username associated with your account.</Box><br />
+          We’ll send a verification code to your registered email address.
         </Typography>
-        <Box component="form" noValidate onSubmit={recoveryForm.handleSubmit(() => {
-          setRecoveryMessage('');
-          otpForm.reset();
-          setOtpVerified(false);
-          setShowOtp(true);
-        })}>
-          <TextField label="Email ID" placeholder="Enter your registered email address" variant="standard"
-            type="email" autoComplete="email" fullWidth slotProps={{ inputLabel: { shrink: true } }}
+        <Box component="form" noValidate onSubmit={recoveryForm.handleSubmit(requestOtp)}>
+          <TextField label="Username" placeholder="Enter your username" variant="standard"
+            autoComplete="username" fullWidth slotProps={{ inputLabel: { shrink: true } }}
             sx={{ ...fieldStyles, mb: 3 }}
-            {...recoveryForm.register('email', {
-              required: 'Email ID is required',
-              pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email address' },
+            {...recoveryForm.register('username', {
+              required: 'Username is required',
+              validate: (value) => Boolean(value.trim()) || 'Username is required',
             })}
-            error={!!recoveryForm.formState.errors.email} helperText={recoveryForm.formState.errors.email?.message} />
-          {recoveryMessage && <Alert severity="info" sx={{ mb: 2 }}>{recoveryMessage}</Alert>}
-          <Button type="submit" variant="contained" fullWidth disableElevation
+            error={!!recoveryForm.formState.errors.username} helperText={recoveryForm.formState.errors.username?.message} />
+          {recoveryError && <Alert severity="error" sx={{ mb: 2 }}>{recoveryError}</Alert>}
+          <Button type="submit" variant="contained" fullWidth disableElevation disabled={recoveryForm.formState.isSubmitting}
             sx={{ bgcolor: '#ad2227', '&:hover': { bgcolor: '#921d22' }, borderRadius: '4px', minHeight: 42, fontSize: 15, fontWeight: 400, textTransform: 'none' }}>
-            Request OTP
+            {recoveryForm.formState.isSubmitting ? 'Requesting OTP...' : 'Request OTP'}
           </Button>
         </Box>
         <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2.5 }}>
           <Button type="button" startIcon={<ArrowBackOutlined sx={{ fontSize: '16px !important' }} />}
-            onClick={() => { setShowRecovery(false); setRecoveryMessage(''); }}
+            disabled={recoveryForm.formState.isSubmitting}
+            onClick={() => { setShowRecovery(false); setRecoveryError(''); }}
             sx={{ color: '#ad2227', fontSize: 14, textTransform: 'none' }}>Back to login</Button>
         </Box>
         <Typography sx={{ mt: 2.5, textAlign: 'center', fontSize: 13, color: '#858585' }}>
-          Can’t access your email? Contact your administrator.
+          Forgot your username? Contact your administrator.
         </Typography>
       </Box>
     );
