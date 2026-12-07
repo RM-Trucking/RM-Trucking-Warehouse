@@ -57,8 +57,9 @@ export default function AuthLoginForm() {
     try {
       if (login) await login(data.email, data.password);
       resetField('password');
-    } catch {
-      setLoginError('Unable to sign in. Please check your credentials and try again.');
+    } catch (error) {
+      const message = typeof error?.message === 'string' ? error.message.trim() : '';
+      setLoginError(message || 'Unable to sign in. Please check your credentials and try again.');
     }
   };
 

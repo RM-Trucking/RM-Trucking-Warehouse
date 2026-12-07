@@ -119,7 +119,8 @@ export function AuthProvider({ children }) {
       password,
     });
     if (response.data?.success !== true || response.data?.data?.authenticated !== true) {
-      throw new Error('Login was not authenticated');
+      const message = response.data?.message;
+      throw new Error(typeof message === 'string' ? message : '');
     }
 
     setSession(null);
