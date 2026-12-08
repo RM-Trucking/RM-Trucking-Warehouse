@@ -50,7 +50,8 @@ const ShipmentPrintTemplate = forwardRef(({ data }, ref) => {
     const shipperAddress = firstValue(data, ['shipperAddress']);
     const shipperCityStateZip = firstValue(data, ['shipperCityStateZip']);
     const shipperContact = firstValue(data, ['shipperContact']);
-    const consigneeName = firstValue(data, isFcl ? ['destinationRailYardName', 'railYardName', 'consigneeName', 'airlineName'] : ['airlineName', 'consigneeName', 'consignee', 'consigneeId']);
+    const oceanConsignee = warehouseOnly ? firstValue(data, ['consigneeForOcean']) : '';
+    const consigneeName = oceanConsignee || firstValue(data, isFcl ? ['destinationRailYardName', 'railYardName', 'consigneeName', 'airlineName'] : ['airlineName', 'consigneeName', 'consignee', 'consigneeId']);
     const consigneeAddress = firstValue(data, isFcl ? ['destinationRailYardAddress', 'railYardAddress', 'consigneeAddress', 'airlineAddress'] : ['consigneeAddress', 'airlineAddress', 'destination']);
     const consigneeCity = firstValue(data, isFcl ? ['destinationRailYardCityStateZip', 'consigneeCityStateZip', 'airlineCityStateZip'] : ['consigneeCityStateZip', 'airlineCityStateZip']);
     const consigneeContact = firstValue(data, isFcl ? ['destinationRailYardContact', 'consigneeContact', 'airlineContact'] : ['consigneeContact', 'airlineContact']);

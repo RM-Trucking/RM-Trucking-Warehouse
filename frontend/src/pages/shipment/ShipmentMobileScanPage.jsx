@@ -41,6 +41,7 @@ export default function ShipmentMobileScanPage() {
     const [imageUploadShipment, setImageUploadShipment] = useState(null);
     const [imageGalleryShipment, setImageGalleryShipment] = useState(null);
     const [uploadSuccess, setUploadSuccess] = useState(false);
+    const [missingContainerAlert, setMissingContainerAlert] = useState(false);
 
     const loadShipments = useCallback(() => {
         dispatch(getShipmentData({ shipmentType, pageNo: page, pageSize: PAGE_SIZE, searchTerm }));
@@ -178,7 +179,14 @@ export default function ShipmentMobileScanPage() {
                                     <CircularProgress size={24} />
                                 </TableCell>
                             </TableRow>
-                        ) : visibleRows.length ? visibleRows.map((shipment) => (
+                        ) : visibleRows.length ? visibleRows.map((shipment) => {
+                            const isCanceled = shipment.isCanceled === 'Y';
+                            const missingContainer = !isCanceled && shipmentType === 'OCEAN_FCL'
+                                && !(Array.isArray(shipment.containers) && shipment.containers.some(
+                                    (item) => String(item?.container ?? item?.containerNo ?? '').trim()
+                                ));
+
+                            return (
                             <TableRow
                                 key={shipment.shipmentId || shipment.id}
                                 sx={shipment.isCanceled === 'Y' ? {
@@ -201,14 +209,19 @@ export default function ShipmentMobileScanPage() {
                                 <TableCell className="shipment-action-cell" sx={{ position: 'sticky', right: 0, zIndex: 2, px: 1, py: 0.5, bgcolor: shipment.isCanceled === 'Y' ? '#ffdde2' : '#fff', boxShadow: '-4px 0 6px -4px rgba(0,0,0,0.25)' }}>
                                     <Stack direction="row" spacing={0.5} alignItems="center">
                                         <Button
-                                            sx={{ ...actionButtonSx, '&.Mui-disabled': { bgcolor: '#d0d0d0', color: '#777' } }}
-                                            disabled={shipment.isCanceled === 'Y' || shipment.completeStatus !== 'IDEAL'}
+                                            sx={{ ...actionButtonSx, '&.Mui-disabled, &[aria-disabled="true"]': { bgcolor: '#d0d0d0', color: '#555' } }}
+                                            disabled={isCanceled || (!missingContainer && shipment.completeStatus !== 'IDEAL')}
+                                            aria-disabled={missingContainer || undefined}
+                                            aria-label={missingContainer ? 'No container number' : undefined}
                                             onClick={() => {
-                                                if (shipment.isCanceled === 'Y') return;
+                                                if (missingContainer) {
+                                                    setMissingContainerAlert(true);
+                                                    return;
+                                                }
                                                 setSelectedShipment(shipment);
                                             }}
                                         >
-                                            {shipment.isCanceled === 'Y' ? 'Cancelled' : 'Scan'}
+                                            {isCanceled ? 'Cancelled' : missingContainer ? 'No Cntr' : 'Scan'}
                                         </Button>
                                         {shipment.isCanceled !== 'Y' && <IconButton
                                             size="small"
@@ -234,7 +247,8 @@ export default function ShipmentMobileScanPage() {
                                     </Stack>
                                 </TableCell>
                             </TableRow>
-                        )) : (
+                            );
+                        }) : (
                             <TableRow>
                                 <TableCell colSpan={shipmentType === 'OCEAN_LCL' ? 4 : 5} align="center" sx={{ py: 5, fontSize: 12 }}>No shipments found</TableCell>
                             </TableRow>
@@ -258,6 +272,11 @@ export default function ShipmentMobileScanPage() {
             <Snackbar open={uploadSuccess} autoHideDuration={4000} onClose={() => setUploadSuccess(false)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
                 <Alert severity="success" onClose={() => setUploadSuccess(false)}>
                     Shipment images uploaded successfully.
+                </Alert>
+            </Snackbar>
+            <Snackbar open={missingContainerAlert} autoHideDuration={4000} onClose={() => setMissingContainerAlert(false)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+                <Alert severity="warning" onClose={() => setMissingContainerAlert(false)}>
+                    No container number. Contact the office.
                 </Alert>
             </Snackbar>
             <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ px: 1.25, py: 2 }}>

@@ -1002,8 +1002,8 @@ export default function NewOceanFCLShipmentForm({ handleClose, rowData = null, v
                 {/* --- Mid Section --- */}
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={4} alignItems="flex-start">
                     <Box sx={{ width: '25%' }}>
-                        <Controller name="containerNo" control={control} rules={{ required: 'Required' }} render={({ field, fieldState: { error } }) => (
-                            <StyledTextField {...field} variant="standard" fullWidth label="Container No *" error={!!error} sx={{ mt: 1.5 }} />
+                        <Controller name="containerNo" control={control} render={({ field }) => (
+                            <StyledTextField {...field} variant="standard" fullWidth label="Container No" sx={{ mt: 1.5 }} />
                         )} />
                     </Box>
                     
