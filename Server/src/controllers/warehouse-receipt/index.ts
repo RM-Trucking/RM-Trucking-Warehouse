@@ -77,11 +77,13 @@ export async function listWarehouseReceipts(req: Request, res: Response, conn: C
         const approvalStatus = req.query.approvalStatus as string | undefined;
         const receiptNumber = req.query.receiptNumber as string | undefined;
         const accounting = req.query.accounting === 'true' ? true : req.query.accounting === 'false' ? false : undefined;
+        const scopedCustomerId = req.dataScope?.restricted ? req.dataScope.customerId ?? undefined : undefined;
+        const scopedStationId = req.dataScope?.restricted ? req.dataScope.stationId ?? undefined : undefined;
         const filters = {
             startDate: req.query.startDate as string | undefined,
             endDate: req.query.endDate as string | undefined,
-            customerId: req.query.customerId ? parseInt(req.query.customerId as string) : undefined,
-            stationId: req.query.stationId ? parseInt(req.query.stationId as string) : undefined,
+            customerId: scopedCustomerId ?? (req.query.customerId ? parseInt(req.query.customerId as string) : undefined),
+            stationId: scopedStationId ?? (req.query.stationId ? parseInt(req.query.stationId as string) : undefined),
             carrierId: req.query.carrierId ? parseInt(req.query.carrierId as string) : undefined,
             location: req.query.location as string | undefined,
             proNumber: req.query.proNumber as string | undefined,
@@ -100,7 +102,8 @@ export async function listWarehouseReceipts(req: Request, res: Response, conn: C
             approvalStatus,
             receiptNumber,
             accounting,
-            filters
+            filters,
+            req.dataScope,
         );
 
         res.status(200).json({
@@ -131,7 +134,7 @@ export async function getWarehouseReceiptWithFreight(req: Request, res: Response
     }
 
     try {
-        const result = await warehouseReceiptService.getWarehouseReceiptByIdOrReceiptNumberService(conn, Number(id), searchBy);
+        const result = await warehouseReceiptService.getWarehouseReceiptByIdOrReceiptNumberService(conn, Number(id), searchBy, req.dataScope);
 
         res.status(200).json({ success: true, data: result });
 

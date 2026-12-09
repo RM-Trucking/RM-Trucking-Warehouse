@@ -3,6 +3,7 @@ import { WarehouseReceipt, WarehouseReceiptTemp, FreightInfo, AuditLog, Warehous
 import { SCHEMA } from "../../config/db2";
 import { getUserName } from "../authorization/authorizationRepository";
 import { fromUtcDate, toUtcDate } from "../../utils/dateFormater";
+import { DataScope } from "../../middleware/dataScope";
 
 type WarehouseReceiptListItem = WarehouseReceipt & {
     createdByName: string | null;
@@ -167,11 +168,12 @@ export async function createWarehouseReceipt(
 
 export async function getWarehouseReceiptById(
     conn: Connection,
-    receiptId: number
+    receiptId: number,
+    dataScope?: DataScope,
 ): Promise<WarehouseReceipt & { carrierName: string; customerName: string; stationName: string; isNonBillable: unknown } | null> {
     console.log("Fetching warehouse receipt by ID:", receiptId);
 
-    const query = `
+    let query = `
         SELECT "wh".*, "c"."carrierName", "cust"."customerName", "s"."stationName", "s"."rmAccountNumber" as "stationRMAccountNumber", "s"."isNonBillable"
         FROM ${SCHEMA}."Warehouse_Receipt" "wh"
         LEFT JOIN ${SCHEMA}."Carrier" "c" ON "wh"."carrierId" = "c"."carrierId"
@@ -179,7 +181,23 @@ export async function getWarehouseReceiptById(
         LEFT JOIN ${SCHEMA}."Station" "s" ON "wh"."stationId" = "s"."stationId" 
         WHERE "wh"."receiptId" = ?
     `;
-    const result = await conn.query(query, [Number(receiptId)]) as any[];
+    const params: any[] = [Number(receiptId)];
+    if (dataScope?.restricted) {
+        query += ` AND "wh"."customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND "wh"."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
+
+    const result = await conn.query(query, params) as any[];
 
     if (!result || result.length === 0) {
         return null;
@@ -210,11 +228,12 @@ export async function getWarehouseReceiptById(
 
 export async function getWarehouseReceiptByReceiptNumber(
     conn: Connection,
-    receiptNumber: number
+    receiptNumber: number,
+    dataScope?: DataScope,
 ): Promise<WarehouseReceipt & { carrierName: string; customerName: string; stationName: string } | null> {
     console.log("Fetching warehouse receipt by ID:", receiptNumber);
 
-    const query = `
+    let query = `
         SELECT "wh".*, "c"."carrierName", "cust"."customerName", "s"."stationName"
         FROM ${SCHEMA}."Warehouse_Receipt" "wh"
         LEFT JOIN ${SCHEMA}."Carrier" "c" ON "wh"."carrierId" = "c"."carrierId"
@@ -222,7 +241,23 @@ export async function getWarehouseReceiptByReceiptNumber(
         LEFT JOIN ${SCHEMA}."Station" "s" ON "wh"."stationId" = "s"."stationId" 
         WHERE "wh"."receiptNumber" = ?
     `;
-    const result = await conn.query(query, [Number(receiptNumber)]) as any[];
+    const params: any[] = [Number(receiptNumber)];
+    if (dataScope?.restricted) {
+        query += ` AND "wh"."customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND "wh"."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
+
+    const result = await conn.query(query, params) as any[];
 
     if (!result || result.length === 0) {
         return null;
@@ -445,7 +480,8 @@ export async function listWarehouseReceipts(
         customerRefNumber?: string;
         shipper?: string;
     },
-    filterLogic: "AND" | "OR" = "AND"
+    filterLogic: "AND" | "OR" = "AND",
+    dataScope?: DataScope,
 ): Promise<{ data: WarehouseReceiptListItem[]; total: number }> {
     let query = `
     SELECT "wr".*, "c"."carrierName", "cust"."customerName", "s"."stationName"
@@ -549,6 +585,21 @@ export async function listWarehouseReceipts(
         params.push(...specialParams);
     }
 
+    if (dataScope?.restricted) {
+        query += ` AND "wr"."customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND "wr"."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
+
     query += ` ORDER BY "wr"."receiptNumber" DESC`;
 
     if (typeof limit === 'number' && typeof offset === 'number') {
@@ -617,6 +668,21 @@ export async function listWarehouseReceipts(
     if (specialConditions.length > 0) {
         totalQuery += ` AND (${specialConditions.join(` ${filterLogic} `)})`;
         totalParams.push(...specialParams);
+    }
+
+    if (dataScope?.restricted) {
+        totalQuery += ` AND "wr"."customerId" = ?`;
+        totalParams.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            totalQuery += ` AND "wr"."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            totalParams.push(...allowedStations);
+        } else {
+            totalQuery += ` AND 1 = 0`;
+        }
     }
 
     const totalResult = await conn.query(totalQuery, totalParams) as { total: number }[];

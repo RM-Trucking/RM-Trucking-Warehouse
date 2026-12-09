@@ -16,6 +16,7 @@ import { getProDetailFromCsv, validateProCsvData, findProCsvFile, ProCsvData } f
 import { createWarehouseReceiptPDF } from "../../utils/warehouseReceiptPDFHandler";
 import { ensureUploadDirExists } from "../../config/multer";
 import ExcelJS from 'exceljs';
+import { DataScope } from '../../middleware/dataScope';
 
 
 export async function getWarehouseReceiptWithDetailsService(conn: Connection, receiptId: number) {
@@ -107,11 +108,12 @@ export async function listWarehouseReceiptsService(
         packageId?: string;
         customerRefNumber?: string;
         shipper?: string;
-    }
+    },
+    dataScope?: DataScope,
 ) {
     const offset = (page - 1) * pageSize;
     let data = [];
-    const { data: receipts, total } = await warehouseReceiptDB.listWarehouseReceipts(conn, pageSize, offset, status, approvalStatus, receiptNumber, accounting, filters);
+    const { data: receipts, total } = await warehouseReceiptDB.listWarehouseReceipts(conn, pageSize, offset, status, approvalStatus, receiptNumber, accounting, filters, "AND", dataScope);
     data = receipts;
 
     data = await Promise.all(
@@ -307,15 +309,15 @@ export async function listWarehouseReceiptsService(
     return { data, ...pagination, countList };
 }
 
-export async function getWarehouseReceiptByIdOrReceiptNumberService(conn: Connection, id: number, searchBy: string = "receiptId") {
+export async function getWarehouseReceiptByIdOrReceiptNumberService(conn: Connection, id: number, searchBy: string = "receiptId", dataScope?: DataScope) {
 
 
     let receipt: WarehouseReceipt | null = null;
 
     if (searchBy === "receiptId") {
-        receipt = await warehouseReceiptDB.getWarehouseReceiptById(conn, id);
+        receipt = await warehouseReceiptDB.getWarehouseReceiptById(conn, id, dataScope);
     } else if (searchBy === "receiptNumber") {
-        receipt = await warehouseReceiptDB.getWarehouseReceiptByReceiptNumber(conn, id);
+        receipt = await warehouseReceiptDB.getWarehouseReceiptByReceiptNumber(conn, id, dataScope);
     }
 
     if (!receipt) {
