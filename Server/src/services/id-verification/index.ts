@@ -5,6 +5,7 @@ import * as entityDB from "../../database/maintanance/entity";
 import * as noteDB from "../../database/maintanance/note";
 import * as userDB from "../../database/authorization/authorizationRepository";
 import * as warehouseReceiptDB from "../../database/warehouse-receipt";
+import { DataScope } from "../../middleware/dataScope";
 import { CreateIDVerification, CreateProDetail, Driver, IDVerification, IDVerificationProDetail, FreightDetailInput, ReceiptSummary } from "../../entities/id-verification";
 import { WarehouseReceiptTemp, WarehouseReceipt } from "../../entities/warehouse-receipt";
 import { create } from "node:domain";
@@ -230,12 +231,13 @@ export async function listVerificationService(
         startDate?: Date;
         endDate?: Date;
     },
-    filterLogic: "AND" | "OR" = "AND"
+    filterLogic: "AND" | "OR" = "AND",
+    dataScope?: DataScope,
 ) {
     const offset = (page - 1) * pageSize;
 
     // Get total count
-    const total = await idVerificationDB.countIDVerifications(conn, filters, filterLogic);
+    const total = await idVerificationDB.countIDVerifications(conn, filters, filterLogic, dataScope);
 
     // Get verifications with filters
     const verifications = await idVerificationDB.listIDVerificationsWithFilters(
@@ -243,7 +245,8 @@ export async function listVerificationService(
         pageSize,
         offset,
         filters,
-        filterLogic
+        filterLogic,
+        dataScope,
     );
 
     // Enrich each verification with driver info, pro details, user name, and related receipt summaries
@@ -286,8 +289,8 @@ export async function listVerificationService(
 /**
  * GET VERIFICATION WITH DRIVER + PRO DETAILS + RECEIPTS
  */
-export async function getVerificationService(conn: Connection, id: number) {
-    const verification = await idVerificationDB.getIDVerificationById(conn, id);
+export async function getVerificationService(conn: Connection, id: number, dataScope?: DataScope) {
+    const verification = await idVerificationDB.getIDVerificationById(conn, id, dataScope);
     if (!verification) return null;
 
     const driver = await idVerificationDB.getDriverById(conn, verification.driverId);

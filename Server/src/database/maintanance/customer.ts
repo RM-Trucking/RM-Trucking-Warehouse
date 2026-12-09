@@ -1,9 +1,11 @@
 import { Connection } from 'odbc';
 import { SCHEMA } from '../../config/db2';
+import { DataScope } from '../../middleware/dataScope';
 
 export async function getCustomerWithStationDropdown(
     conn: Connection,
-    search: string
+    search: string,
+    dataScope?: DataScope,
 ): Promise<{ stationId: number; stationName: string; customerId: number; customerName: string }[]> {
     let query = `
     SELECT s."stationId", s."stationName", c."customerId", c."customerName"
@@ -12,6 +14,21 @@ export async function getCustomerWithStationDropdown(
     WHERE c."activeStatus" = 'Y' AND s."activeStatus" = 'Y'
   `;
     const params: any[] = [];
+
+    if (dataScope?.restricted) {
+        query += ` AND c."customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND s."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
 
     if (search && search.trim().length > 0) {
         query += ` AND LOWER(c."customerName") LIKE ?`;
@@ -155,7 +172,7 @@ export async function getStationRateDetails(
     return result.length > 0 ? result[0] : null;
 }
 
-export async function getCustomerDropdown(conn: Connection, search: string, getAll: boolean): Promise<{ customerId: number; customerName: string }[]> {
+export async function getCustomerDropdown(conn: Connection, search: string, getAll: boolean, dataScope?: DataScope): Promise<{ customerId: number; customerName: string }[]> {
 
     let query = `
     SELECT "customerId", "customerName"
@@ -163,6 +180,11 @@ export async function getCustomerDropdown(conn: Connection, search: string, getA
     WHERE 1=1
     `
     const params: any[] = [];
+
+    if (dataScope?.restricted) {
+        query += ` AND "customerId" = ?`;
+        params.push(dataScope.customerId);
+    }
 
     if (getAll === false) {
         query += ` AND "activeStatus" = ?`;
@@ -186,14 +208,26 @@ export async function getCustomerDropdown(conn: Connection, search: string, getA
 
 }
 
-export async function getStationDropdown(conn: Connection, customerId: number, search: string, getAll: boolean): Promise<{ stationId: number; stationName: string }[]> {
+export async function getStationDropdown(conn: Connection, customerId: number, search: string, getAll: boolean, dataScope?: DataScope): Promise<{ stationId: number; stationName: string }[]> {
 
     let query = `
     SELECT "stationId", "stationName"
     FROM ${SCHEMA}."Station"
-    WHERE "customerId" = ${customerId}
+    WHERE "customerId" = ?
     `
-    const params: any[] = [];
+    const params: any[] = [customerId];
+
+    if (dataScope?.restricted) {
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND "stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
 
     if (getAll === false) {
         query += ` AND "activeStatus" = ?`;

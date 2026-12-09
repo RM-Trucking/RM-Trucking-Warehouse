@@ -109,6 +109,16 @@ export async function getUserStationDetailsForUsers(conn: Connection, userIds: n
     }));
 }
 
+export async function getCustomerAssignedStationIds(conn: Connection, userId: number, customerId: number): Promise<number[]> {
+    const rows = (await conn.query(
+        `SELECT us."stationId" FROM ${userStations} us INNER JOIN ${SCHEMA}."Station" s ON s."stationId" = us."stationId" INNER JOIN ${users} u ON u."userId" = us."userId" WHERE us."userId" = ? AND u."customerId" = ? AND s."customerId" = u."customerId"`,
+        [userId, customerId],
+    )) as Array<{ stationId?: number; STATIONID?: number }>;
+
+    return [...new Set(rows.map((row) => Number(row.stationId ?? row.STATIONID))
+        .filter((stationId) => Number.isSafeInteger(stationId) && stationId > 0))];
+}
+
 export async function getUserPermissions(conn: Connection, userId: number): Promise<any[]> {
     return (await conn.query(
         `SELECT DISTINCT p.* FROM ${permissions} p INNER JOIN ${rolePermissions} rp ON rp."permissionCode" = p."permissionCode" INNER JOIN ${userRoles} ur ON ur."roleId" = rp."roleId" INNER JOIN ${roles} r ON r."roleId" = ur."roleId" WHERE ur."userId" = ? AND r."status" = 'ACTIVE'`,

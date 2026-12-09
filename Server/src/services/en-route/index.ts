@@ -11,12 +11,14 @@ import {
     ComprehensiveVerifyResponse
 } from "../../entities/en-route";
 import { toUtcDate } from "../../utils/dateFormater";
+import { DataScope } from "../../middleware/dataScope";
 
 // 1. Create Enroute with multiple PROs (transactional)
 export async function createEnrouteWithPros(
     conn: Connection,
     payload: CreateEnroutePayload,
-    userId: number
+    userId: number,
+    dataScope?: DataScope,
 ): Promise<number> {
     try {
         await conn.beginTransaction();
@@ -26,7 +28,8 @@ export async function createEnrouteWithPros(
             const existingPro = await enrouteDB.checkProExists(
                 conn,
                 payload.carrierId,
-                pro.proNumber
+                pro.proNumber,
+                dataScope,
             );
 
             if (existingPro) {
@@ -62,13 +65,13 @@ export async function createEnrouteWithPros(
 // 2. List all Enroutes with PROs grouped
 export async function listEnroutes(
     conn: Connection,
-    filters: { searchTerm?: string; page?: number; pageSize?: number }
+    filters: { searchTerm?: string; page?: number; pageSize?: number; dataScope?: DataScope }
 ): Promise<{ data: EnrouteWithPros[]; total: number; page: number; pageSize: number }> {
     const { searchTerm, page = 1, pageSize = 10 } = filters;
 
     // Step 1: get paginated enroute headers (no pros)
-    const enroutes = await enrouteDB.listEnroutes(conn, { searchTerm, page, pageSize });
-    const total = await enrouteDB.countEnroutes(conn, { searchTerm });
+    const enroutes = await enrouteDB.listEnroutes(conn, { searchTerm, page, pageSize, dataScope: filters.dataScope });
+    const total = await enrouteDB.countEnroutes(conn, { searchTerm, dataScope: filters.dataScope });
 
     const data: EnrouteWithPros[] = [];
 
@@ -100,9 +103,10 @@ export async function listEnroutes(
 export async function verifyPro(
     conn: Connection,
     carrierId: number,
-    proNumber: string
+    proNumber: string,
+    dataScope?: DataScope,
 ): Promise<VerifyProResponse | null> {
-    const result = await enrouteDB.verifyPro(conn, carrierId, proNumber);
+    const result = await enrouteDB.verifyPro(conn, carrierId, proNumber, dataScope);
     if (!result) return null;
 
     const response: VerifyProResponse = {
@@ -138,12 +142,24 @@ export async function verifyPro(
 export async function comprehensiveVerifyPro(
     conn: Connection,
     carrierId: number,
-    proNumber: string
+    proNumber: string,
+    dataScope?: DataScope,
 ): Promise<ComprehensiveVerifyResponse> {
     // Step 1: Check Warehouse_Receipt first
     const warehouseRecord = await warehouseReceiptDB.getWarehouseReceiptByCarrierAndPro(conn, carrierId, proNumber);
 
     if (warehouseRecord) {
+        if (dataScope?.restricted) {
+            const customerMatches = Number(warehouseRecord.customerId) === Number(dataScope.customerId);
+            const allowedStations = dataScope.stationId !== null
+                ? [dataScope.stationId]
+                : dataScope.stationIds;
+            const stationMatches = allowedStations.includes(Number(warehouseRecord.stationId));
+            if (!customerMatches || !stationMatches) {
+                throw Object.assign(new Error('Forbidden: Customer or station access denied'), { statusCode: 403 });
+            }
+        }
+
         // Fetch emails only after confirming record exists
         const emails = await customerDB.getDepartmentAndPersonnelEmails(conn, warehouseRecord.stationId);
         const stationDefaultEmails = await customerDB.getStationDefaultEmails(conn, warehouseRecord.stationId);
@@ -178,7 +194,7 @@ export async function comprehensiveVerifyPro(
     }
 
     // Step 2: If no warehouse record, check En_Route
-    const enrouteRecord = await enrouteDB.verifyPro(conn, carrierId, proNumber);
+    const enrouteRecord = await enrouteDB.verifyPro(conn, carrierId, proNumber, dataScope);
 
     if (enrouteRecord) {
         // Fetch emails only after confirming record exists

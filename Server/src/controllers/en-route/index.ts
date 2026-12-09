@@ -16,11 +16,11 @@ export async function createEnroute(req: Request, res: Response, conn: Connectio
             return;
         }
 
-        const enrouteId = await enrouteService.createEnrouteWithPros(conn, payload, userId);
+        const enrouteId = await enrouteService.createEnrouteWithPros(conn, payload, userId, req.dataScope);
         res.status(201).json({ success: true, enrouteId });
     } catch (error: any) {
         console.log(error);
-        res.status(500).json({ success: false, message: error.message });
+        res.status(error?.statusCode || 500).json({ success: false, message: error.message });
     }
 }
 
@@ -31,7 +31,12 @@ export async function listEnroutes(req: Request, res: Response, conn: Connection
         const page = parseInt(req.query.page as string) || 1;
         const pageSize = parseInt(req.query.pageSize as string) || 10;
 
-        const result = await enrouteService.listEnroutes(conn, { searchTerm, page, pageSize });
+        const result = await enrouteService.listEnroutes(conn, {
+            searchTerm,
+            page,
+            pageSize,
+            dataScope: req.dataScope,
+        });
 
         res.status(200).json({
             success: true,
@@ -59,10 +64,15 @@ export async function verifyPro(req: Request, res: Response, conn: Connection): 
             return;
         }
 
-        const result = await enrouteService.comprehensiveVerifyPro(conn, Number(carrierId), String(proNumber));
+        const result = await enrouteService.comprehensiveVerifyPro(
+            conn,
+            Number(carrierId),
+            String(proNumber),
+            req.dataScope,
+        );
         res.status(200).json({ success: true, data: result });
     } catch (error: any) {
         console.log(error);
-        res.status(400).json({ success: false, message: error.message });
+        res.status(error?.statusCode || 400).json({ success: false, message: error.message });
     }
 }

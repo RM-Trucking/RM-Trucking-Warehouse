@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { Connection } from 'odbc';
 import * as customerService from '../../services/maintanance';
+import { DataScope } from '../../middleware/dataScope';
 
 
 
@@ -10,7 +11,7 @@ export async function getCustomerWithStationDropdown(req: Request, res: Response
 
         console.log(`Fetching customer dropdown with search: "${search}"`);
 
-        const dropdownData = await customerService.getCustomerWithStationDropdownService(conn, search);
+        const dropdownData = await customerService.getCustomerWithStationDropdownService(conn, search, req.dataScope);
         res.status(200).json({ success: true, data: dropdownData });
     } catch (error) {
         console.error(error);
@@ -29,7 +30,7 @@ export async function getCustomerDropdown(req: Request, res: Response, conn: Con
 
         console.log(`Fetching customer dropdown with search: "${search}"`);
 
-        const dropdownData = await customerService.getCustomerDropdown(conn, search, getAll);
+        const dropdownData = await customerService.getCustomerDropdown(conn, search, getAll, req.dataScope);
         res.status(200).json({ success: true, data: dropdownData });
     } catch (error) {
         console.error(error);
@@ -48,7 +49,7 @@ export async function getStationDropdown(req: Request, res: Response, conn: Conn
         if (!customerId)
             res.status(400).json({ error: 'Missing required fields' });
 
-        const dropdownData = await customerService.getStationDropdown(conn, customerId, search, getAll);
+        const dropdownData = await customerService.getStationDropdown(conn, customerId, search, getAll, req.dataScope);
         res.status(200).json({ success: true, data: dropdownData });
     } catch (error) {
         console.error(error);

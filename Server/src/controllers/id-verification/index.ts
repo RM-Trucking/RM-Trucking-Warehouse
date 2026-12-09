@@ -191,7 +191,7 @@ export async function listVerifications(req: Request, res: Response, conn: Conne
             verifyedByEmployee,
             startDate,
             endDate
-        }, filterLogic);
+        }, filterLogic, req.dataScope);
 
         res.status(200).json({
             success: true,
@@ -205,7 +205,7 @@ export async function listVerifications(req: Request, res: Response, conn: Conne
         });
     } catch (error: any) {
         console.log(error);
-        
+
         logger.error("Error listing verifications", error);
         res.status(500).json({ success: false, message: error.message });
     }
@@ -224,7 +224,7 @@ export async function getVerification(req: Request, res: Response, conn: Connect
             return;
         }
 
-        const data = await idVerificationService.getVerificationService(conn, Number(verificationId));
+        const data = await idVerificationService.getVerificationService(conn, Number(verificationId), req.dataScope);
 
         console.log(data)
 

@@ -2,6 +2,7 @@ import { Connection } from "odbc";
 import { CreateIDVerification, Driver, IDVerification, IDVerificationProDetail } from "../../entities/id-verification";
 import { SCHEMA } from "../../config/db2";
 import { formatDateForDB2 } from "../../utils/dateFormater";
+import { DataScope } from "../../middleware/dataScope";
 
 /**
  * DRIVER QUERIES
@@ -74,9 +75,10 @@ export async function createIDVerification(
 
 export async function getIDVerificationById(
     conn: Connection,
-    id: number
+    id: number,
+    dataScope?: DataScope,
 ): Promise<IDVerification | null> {
-    const query = `
+    let query = `
     SELECT v.*,
            c."carrierName",
            cu."customerName",
@@ -88,7 +90,23 @@ export async function getIDVerificationById(
     WHERE v."verificationId" = ?
   `;
 
-    const result = await conn.query(query, [Number(id)]) as any[];
+    const params: any[] = [Number(id)];
+    if (dataScope?.restricted) {
+        query += ` AND v."customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND v."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
+
+    const result = await conn.query(query, params) as any[];
     if (!result.length) return null;
 
     return {
@@ -133,7 +151,8 @@ export async function listIDVerificationsWithFilters(
         startDate?: Date;
         endDate?: Date;
     },
-    filterLogic: "AND" | "OR" = "AND"
+    filterLogic: "AND" | "OR" = "AND",
+    dataScope?: DataScope,
 ): Promise<IDVerification[]> {
     let query = `
         SELECT DISTINCT iv.* , c."carrierName", cu."customerName", s."stationName"
@@ -187,6 +206,21 @@ export async function listIDVerificationsWithFilters(
         query += ` AND (${conditions.join(operator)})`;
     }
 
+    if (dataScope?.restricted) {
+        query += ` AND iv."customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND iv."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
+
     query += ` ORDER BY iv."verificationId" DESC LIMIT ? OFFSET ?`;
     params.push(limit, offset);
 
@@ -215,7 +249,8 @@ export async function countIDVerifications(
         startDate?: Date;
         endDate?: Date;
     },
-    filterLogic: "AND" | "OR" = "AND"
+    filterLogic: "AND" | "OR" = "AND",
+    dataScope?: DataScope,
 ): Promise<number> {
     let query = `
         SELECT COUNT(DISTINCT iv."verificationId") as "total" 
@@ -267,6 +302,21 @@ export async function countIDVerifications(
     if (conditions.length > 0) {
         const operator = filterLogic === "OR" ? " OR " : " AND ";
         query += ` AND (${conditions.join(operator)})`;
+    }
+
+    if (dataScope?.restricted) {
+        query += ` AND iv."customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND iv."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
     }
 
     const result = await conn.query(query, params) as any[];

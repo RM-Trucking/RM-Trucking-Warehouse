@@ -1,5 +1,6 @@
 import { Connection } from "odbc";
 import { SCHEMA } from "../../config/db2";
+import { DataScope } from "../../middleware/dataScope";
 
 // 1. Create Enroute record
 export async function createEnroute(
@@ -52,7 +53,7 @@ export async function addProDetails(
 // 3. Get all Enroutes with PROs (including carrier, customer, station names)
 export async function listEnroutes(
     conn: Connection,
-    filters: { searchTerm?: string; page?: number; pageSize?: number }
+    filters: { searchTerm?: string; page?: number; pageSize?: number; dataScope?: DataScope }
 ): Promise<any[]> {
     const page = filters.page ?? 1;
     const pageSize = filters.pageSize ?? 10;
@@ -68,12 +69,31 @@ export async function listEnroutes(
     `;
 
     const values: any[] = [];
+    const conditions: string[] = [];
+
     if (filters.searchTerm) {
         const term = `%${filters.searchTerm.toUpperCase()}%`;
-        query += ` WHERE UPPER(c."carrierName") LIKE ?
-                   OR UPPER(cu."customerName") LIKE ?
-                   OR UPPER(s."stationName") LIKE ?`;
+        conditions.push(`(UPPER(c."carrierName") LIKE ? OR UPPER(cu."customerName") LIKE ? OR UPPER(s."stationName") LIKE ?)`);
         values.push(term, term, term);
+    }
+
+    if (filters.dataScope?.restricted) {
+        conditions.push(`e."customerId" = ?`);
+        values.push(filters.dataScope.customerId);
+
+        const allowedStations = filters.dataScope.stationId !== null
+            ? [filters.dataScope.stationId]
+            : filters.dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            conditions.push(`e."stationId" IN (${allowedStations.map(() => '?').join(', ')})`);
+            values.push(...allowedStations);
+        } else {
+            conditions.push('1 = 0');
+        }
+    }
+
+    if (conditions.length > 0) {
+        query += ` WHERE ${conditions.join(' AND ')}`;
     }
 
     query += ` ORDER BY e."enrouteId" DESC LIMIT ? OFFSET ?`;
@@ -96,7 +116,7 @@ export async function getProsByEnrouteId(
 
 export async function countEnroutes(
     conn: Connection,
-    filters: { searchTerm?: string }
+    filters: { searchTerm?: string; dataScope?: DataScope }
 ): Promise<number> {
     let query = `
         SELECT COUNT(*) AS "total"
@@ -107,13 +127,31 @@ export async function countEnroutes(
     `;
 
     const values: any[] = [];
+    const conditions: string[] = [];
+
     if (filters.searchTerm) {
-        const upperTerm = `%${filters.searchTerm.toUpperCase()}%`;
-        query += ` WHERE UPPER(c."carrierName") LIKE ? 
-                    OR UPPER(cu."customerName") LIKE ? 
-                    OR UPPER(s."stationName") LIKE ?`;
-        const term = `%${upperTerm}%`;
+        const term = `%${filters.searchTerm.toUpperCase()}%`;
+        conditions.push(`(UPPER(c."carrierName") LIKE ? OR UPPER(cu."customerName") LIKE ? OR UPPER(s."stationName") LIKE ?)`);
         values.push(term, term, term);
+    }
+
+    if (filters.dataScope?.restricted) {
+        conditions.push(`e."customerId" = ?`);
+        values.push(filters.dataScope.customerId);
+
+        const allowedStations = filters.dataScope.stationId !== null
+            ? [filters.dataScope.stationId]
+            : filters.dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            conditions.push(`e."stationId" IN (${allowedStations.map(() => '?').join(', ')})`);
+            values.push(...allowedStations);
+        } else {
+            conditions.push('1 = 0');
+        }
+    }
+
+    if (conditions.length > 0) {
+        query += ` WHERE ${conditions.join(' AND ')}`;
     }
 
     const result = await conn.query(query, values) as any[];
@@ -125,9 +163,10 @@ export async function countEnroutes(
 export async function verifyPro(
     conn: Connection,
     carrierId: number,
-    proNumber: string
+    proNumber: string,
+    dataScope?: DataScope,
 ): Promise<any | null> {
-    const query = `
+    let query = `
         SELECT p."proDetailId", p."proNumber", p."pieces", p."weight", p."shipper", p."activeStatus",
                e."enrouteId", e."toEmails",
                c."carrierId", c."carrierName",
@@ -140,7 +179,22 @@ export async function verifyPro(
         JOIN ${SCHEMA}."Station" s ON e."stationId" = s."stationId"
         WHERE e."carrierId" = ? AND p."proNumber" = ? AND p."activeStatus" = 'Y'
     `;
-    const params = [carrierId, proNumber];
+    const params: any[] = [carrierId, proNumber];
+    if (dataScope?.restricted) {
+        query += ` AND e."customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND e."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
+
     const result = await conn.query(query, params) as any[];
     return result.length > 0 ? result[0] : null;
 }
@@ -149,9 +203,10 @@ export async function verifyPro(
 export async function checkProExists(
     conn: Connection,
     carrierId: number,
-    proNumber: string
+    proNumber: string,
+    dataScope?: DataScope,
 ): Promise<any | null> {
-    const query = `
+    let query = `
         SELECT p."proDetailId", p."proNumber", p."pieces", p."weight", p."shipper", p."activeStatus",
                e."enrouteId", e."toEmails",
                c."carrierId", c."carrierName",
@@ -164,7 +219,22 @@ export async function checkProExists(
         JOIN ${SCHEMA}."Station" s ON e."stationId" = s."stationId"
         WHERE e."carrierId" = ? AND p."proNumber" = ?
     `;
-    const params = [carrierId, proNumber];
+    const params: any[] = [carrierId, proNumber];
+    if (dataScope?.restricted) {
+        query += ` AND e."customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND e."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
+
     const result = await conn.query(query, params) as any[];
     return result.length > 0 ? result[0] : null;
 }
