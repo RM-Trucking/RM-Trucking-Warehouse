@@ -55,7 +55,7 @@ Database = RMTDEVEL
 ODBC
 
 cat > dist/server/.env <<'ENVFILE'
-DB2_CONNECTION_STRING=Driver={IBM i Access ODBC Driver};System=192.168.180.2;UserID=manzar;Password=Ed/1fgiz;NAM=1;CCSID=1208;IgnoreWarnings=1;
+DB2_CONNECTION_STRING=Driver={IBM i Access ODBC Driver};System=192.168.180.2;UserID=manzar;Password=Ed/1fgiz;NAM=1;CCSID=1208;IgnoreWarnings=1;XDYNAMIC=0;
 DB2_LIBRARY=RANDM_LCL
 ENVIRONMENT=qa
 PORT=5501

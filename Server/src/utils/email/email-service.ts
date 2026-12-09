@@ -122,7 +122,7 @@ export async function callEmailProcedure(
             ' ' // Additional parameter if needed
         ];
 
-        const result = await connection.callProcedure(null, SCHEMA, 'SNDMULMAI1', params);
+        const result = await connection.callProcedure(null, SCHEMA, 'SNDMULMAIT', params);
 
         console.info('Email sent successfully:', { to, subject });
         return result;

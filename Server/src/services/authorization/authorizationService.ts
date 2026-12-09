@@ -226,9 +226,9 @@ function maskEmail(email: string): string {
 }
 
 export async function sendResetLink(conn: Connection, loginUserName: string): Promise<{ message: string; maskedEmail?: string }> {
-    const message = 'If an active account matches that login username, a password reset code will be sent.';
     const user = await authorizationRepository.getUserByLoginName(conn, loginUserName.trim());
-    if (!user || user.activeStatus !== 'Y') return { message };
+    if (!user) throw new Error('User not found');
+    if (user.activeStatus !== 'Y') throw new Error('User account is inactive');
 
     const otp = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const expiresAt = formatDateForDB2(new Date(Date.now() + RESET_OTP_TTL_MINUTES * 60_000));

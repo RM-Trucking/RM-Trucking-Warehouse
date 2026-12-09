@@ -385,13 +385,51 @@ async function startServer(): Promise<void> {
         console.log(`Server started on http://localhost:${PORT} | Env: ${NODE_ENV} | DB: ${serverConfig.database.environment} | Started: ${new Date().toISOString()}`);
         console.log(`Port - ${process.env.PORT} | Database Lib - ${SCHEMA}`)
 
-        // emitEmail({
-        //     to: 'prakash.sa@rmtrucking.com',
-        //     receiptNumber: 1654,
-        //     status: 'INITIATED',
-        //     subject: 'Server Started',
-        //     body: `Server started on port ${PORT} | Env: ${NODE_ENV} | DB: ${serverConfig.database.environment} | Timestamp: ${new Date().toISOString()}`,
-        // } as any); // Initialize email queue
+        //         const htmlBody = `
+        // <table width="600" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff; border:1px solid #dddddd; font-family:Arial, sans-serif;">
+        //   <tr>
+        //     <td style="background-color:#1a365d; color:#ffffff; padding:16px 20px; font-size:18px; font-weight:bold;">
+        //       Server Started Notification
+        //     </td>
+        //   </tr>
+        //   <tr>
+        //     <td style="padding:20px; color:#333333; font-size:14px;">
+        //       <p style="margin-top:0;">The application server has started successfully. Details below:</p>
+        //       <table width="100%" cellpadding="8" cellspacing="0" border="1" style="border-collapse:collapse; border-color:#e2e8f0;">
+        //         <tr>
+        //           <td style="background-color:#f8fafc; font-weight:bold; width:35%;">Port</td>
+        //           <td>${PORT}</td>
+        //         </tr>
+        //         <tr>
+        //           <td style="background-color:#f8fafc; font-weight:bold;">Environment</td>
+        //           <td>${NODE_ENV}</td>
+        //         </tr>
+        //         <tr>
+        //           <td style="background-color:#f8fafc; font-weight:bold;">Database</td>
+        //           <td>${serverConfig.database.environment}</td>
+        //         </tr>
+        //         <tr>
+        //           <td style="background-color:#f8fafc; font-weight:bold;">Timestamp</td>
+        //           <td>${new Date().toISOString()}</td>
+        //         </tr>
+        //       </table>
+        //       <a href="https://google.com" target="_blank">Visit Google</a>
+        //     </td>
+        //   </tr>
+        // </table>`
+        //             .replace(/\s+/g, ' ') // Collapse newlines and extra spaces into a single line
+        //             .replace(/'/g, "''")   // Escape any accidental single quotes for IBM i CL commands
+        //             .trim();
+
+        //         emitEmail({
+        //             to: 'prakash.sa@srinsofttech.com',
+        //             receiptNumber: 1654,
+        //             status: 'INITIATED',
+        //             subject: 'Server Started',
+        //             body: htmlBody,
+        //             format: 'HTML',
+        //         } as any);
+
     });
 
     server.on('error', (err: NodeJS.ErrnoException) => {

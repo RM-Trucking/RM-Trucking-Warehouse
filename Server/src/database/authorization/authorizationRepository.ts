@@ -134,7 +134,7 @@ export async function getPendingResetOtp(conn: Connection, userId: number): Prom
 
 export async function getPendingResetOtpById(conn: Connection, userId: number, resetOtpId: number): Promise<any | null> {
     const rows = (await conn.query(
-        `SELECT * FROM ${resetOtps} WHERE "userId" = ? AND "resetOtpId" = ? AND "status" = 'PENDING' AND "expiresAt" > (CURRENT_TIMESTAMP - CURRENT_TIMEZONE) FETCH FIRST 1 ROW ONLY`,
+        `SELECT * FROM ${resetOtps} WHERE "userId" = ? AND "resetOtpId" = ? AND "status" = 'PENDING' FETCH FIRST 1 ROW ONLY`,
         [userId, resetOtpId],
     )) as any[];
     return rows[0] ?? null;
