@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    Alert, Badge, Box, Button, CircularProgress, IconButton, InputAdornment, Snackbar, Stack, Tab, Table, TableBody, TableCell,
-    TableContainer, TableHead, TableRow, Tabs, TextField, Typography,
+    Alert, Badge, Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, IconButton, InputAdornment, Link, Snackbar,
+    Stack, Tab, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import { useDispatch, useSelector } from '../../redux/store';
 import { getShipmentData } from '../../redux/slices/shipment';
@@ -38,6 +38,7 @@ export default function ShipmentMobileScanPage() {
     const [searchValue, setSearchValue] = useState('');
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedShipment, setSelectedShipment] = useState(null);
+    const [receiptDetailsShipment, setReceiptDetailsShipment] = useState(null);
     const [imageUploadShipment, setImageUploadShipment] = useState(null);
     const [imageGalleryShipment, setImageGalleryShipment] = useState(null);
     const [uploadSuccess, setUploadSuccess] = useState(false);
@@ -87,6 +88,13 @@ export default function ShipmentMobileScanPage() {
     const visibleRows = rowsByType[shipmentType] || [];
     const totalRecords = Number(pagination?.totalRecords) || 0;
     const totalPages = Math.max(1, Math.ceil(totalRecords / PAGE_SIZE));
+    const receiptRows = (receiptDetailsShipment?.receipts ?? []).map((receipt) => ({
+        ...receipt,
+        weight: receipt.reWeight ?? receipt.weightInland,
+    }));
+    const totalPieces = receiptRows.reduce((total, receipt) => total + (Number(receipt.piecesOnReceipt) || 0), 0);
+    const totalWeight = receiptRows.reduce((total, receipt) => total + (Number(receipt.weight) || 0), 0);
+    const closeReceiptDetails = () => setReceiptDetailsShipment(null);
 
     return (
         <Box sx={{ minHeight: '100vh', bgcolor: '#fff', pt: 1 }}>
@@ -181,6 +189,7 @@ export default function ShipmentMobileScanPage() {
                             </TableRow>
                         ) : visibleRows.length ? visibleRows.map((shipment) => {
                             const isCanceled = shipment.isCanceled === 'Y';
+                            const proNumber = shipment.barcodeNumber || shipment.rmNumber;
                             const missingContainer = !isCanceled && shipmentType === 'OCEAN_FCL'
                                 && !(Array.isArray(shipment.containers) && shipment.containers.some(
                                     (item) => String(item?.container ?? item?.containerNo ?? '').trim()
@@ -195,7 +204,12 @@ export default function ShipmentMobileScanPage() {
                                 } : undefined}
                             >
                                 <TableCell sx={{ px: 1, py: 0.75, fontSize: 10, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                    {shipment.barcodeNumber || shipment.rmNumber || '-'}
+                                    {proNumber ? (
+                                        <Link component="button" type="button" aria-haspopup="dialog" onClick={() => setReceiptDetailsShipment(shipment)}
+                                            sx={{ color: '#A22', fontSize: 'inherit', fontWeight: 'inherit', textAlign: 'left' }}>
+                                            {proNumber}
+                                        </Link>
+                                    ) : '-'}
                                 </TableCell>
                                 <TableCell sx={{ px: 1, py: 0.75, fontSize: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                     {shipment.customerName || shipment.customer || '-'}
@@ -256,6 +270,49 @@ export default function ShipmentMobileScanPage() {
                     </TableBody>
                 </Table>
             </TableContainer>
+            <Dialog open={Boolean(receiptDetailsShipment)} onClose={closeReceiptDetails} fullWidth maxWidth="xs"
+                aria-labelledby="scan-gun-receipt-details-title" slotProps={{ paper: { sx: { m: 1, width: 'calc(100% - 16px)' } } }}>
+                <DialogTitle id="scan-gun-receipt-details-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1, fontSize: 14, borderBottom: '1px solid', borderColor: 'divider' }}>
+                    RM PRO {receiptDetailsShipment?.barcodeNumber || receiptDetailsShipment?.rmNumber}
+                    <IconButton size="small" aria-label="Close receipt details" onClick={closeReceiptDetails}>
+                        <Iconify icon="mdi:close" width={18} />
+                    </IconButton>
+                </DialogTitle>
+                <DialogContent sx={{ p: 0.75 }}>
+                    <TableContainer>
+                        <Table size="small" aria-label="Warehouse receipts" sx={{ '& .MuiTableCell-root': { px: 0.65, py: 0.8, fontSize: 12 }, '& .MuiTableCell-head, & .MuiTableCell-footer': { fontWeight: 700, color: 'text.primary' } }}>
+                            <TableHead>
+                                <TableRow sx={{ bgcolor: '#d5d5d5' }}>
+                                    <TableCell sx={{ width: '35%' }}>Warehouse #</TableCell>
+                                    <TableCell sx={{ width: '1%', whiteSpace: 'nowrap' }}>Location</TableCell>
+                                    <TableCell align="center" sx={{ width: '14%' }}>Pcs</TableCell>
+                                    <TableCell align="center">Wt</TableCell>
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {receiptRows.map((receipt, index) => (
+                                    <TableRow key={receipt.shipmentReceiptId ?? receipt.receiptId ?? index}>
+                                        <TableCell sx={{ overflowWrap: 'anywhere' }}>{receipt.receiptNumber ?? '-'}</TableCell>
+                                        <TableCell align="center">{receipt.location || '-'}</TableCell>
+                                        <TableCell align="center">{receipt.piecesOnReceipt ?? '-'}</TableCell>
+                                        <TableCell align="center">{receipt.weight ?? '-'}</TableCell>
+                                    </TableRow>
+                                ))}
+                                {!receiptRows.length && <TableRow><TableCell colSpan={4} align="center">No warehouse receipts</TableCell></TableRow>}
+                            </TableBody>
+                            {receiptRows.length > 0 && (
+                                <TableFooter>
+                                    <TableRow>
+                                        <TableCell colSpan={2}>Total</TableCell>
+                                        <TableCell align="center">{totalPieces.toLocaleString()}</TableCell>
+                                        <TableCell align="center">{totalWeight.toLocaleString()}</TableCell>
+                                    </TableRow>
+                                </TableFooter>
+                            )}
+                        </Table>
+                    </TableContainer>
+                </DialogContent>
+            </Dialog>
             {imageUploadShipment && (
                 <ShipmentImageUploadDialog
                     shipment={imageUploadShipment}
