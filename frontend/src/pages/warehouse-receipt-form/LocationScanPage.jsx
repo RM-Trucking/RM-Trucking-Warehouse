@@ -26,8 +26,10 @@ const getRequiredFreightBarcodes = (receipt) => getFreightInformation(receipt)
   .map((freight) => String(freight.freightBarcodeValue || '').trim().toUpperCase())
   .filter(Boolean);
 
+const cleanScannedBarcode = (value) => String(value || '').trim().replace(/RM$/, '');
+
 const parseScannedFreightBarcode = (value) => {
-  const cleanValue = String(value || '').trim();
+  const cleanValue = cleanScannedBarcode(value);
   const [receiptNumber, ...freightParts] = cleanValue.split('-');
   if (freightParts.length) {
     return { receiptNumber: receiptNumber.trim(), freightBarcodeValue: freightParts.join('-').trim().toUpperCase() };
@@ -61,7 +63,7 @@ export default function LocationScanPage() {
   useUnsavedChanges(Boolean(selectedReceipt));
 
   const loadReceipt = async (value) => {
-    const receiptNumber = String(value || '').trim();
+    const receiptNumber = cleanScannedBarcode(value);
     if (!receiptNumber || lookupInProgressRef.current) return;
 
     lookupInProgressRef.current = true;

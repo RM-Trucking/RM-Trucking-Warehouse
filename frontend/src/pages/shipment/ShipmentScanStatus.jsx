@@ -190,8 +190,9 @@ export default function ShipmentScanStatus({ shipment, onClose, onCompleteSucces
         setScanGunValue('');
     }, [stopScanner]);
 
-    const submitBarcode = useCallback(async (barcodeValue) => {
+    const submitBarcode = useCallback(async (rawBarcodeValue) => {
         const shipmentId = currentShipment?.shipmentId || currentShipment?.id;
+        const barcodeValue = rawBarcodeValue.trim().replace(/RM$/, '').slice(0, 100);
         if (!shipmentId || !barcodeValue || scanInProgressRef.current) return;
 
         if (scannerMode === 'unscan') {
@@ -247,7 +248,7 @@ export default function ShipmentScanStatus({ shipment, onClose, onCompleteSucces
         if (!barcodeValue || scanFreightLoading) return;
         clearTimeout(scanGunResetTimerRef.current);
         setScanGunValue('');
-        submitBarcode(barcodeValue.slice(0, 100));
+        submitBarcode(barcodeValue);
     }, [scanFreightLoading, scanGunValue, submitBarcode]);
 
     useEffect(() => {
@@ -265,7 +266,7 @@ export default function ShipmentScanStatus({ shipment, onClose, onCompleteSucces
                 const reader = new BrowserMultiFormatReader();
                 controls = await reader.decodeFromVideoDevice(undefined, videoRef.current, (result) => {
                     const value = String(result?.getText?.() || '').trim();
-                    if (value) submitBarcode(value.slice(0, 100));
+                    if (value) submitBarcode(value);
                 });
                 if (disposed) controls.stop();
                 else scannerControlsRef.current = controls;
@@ -295,7 +296,7 @@ export default function ShipmentScanStatus({ shipment, onClose, onCompleteSucces
                 clearTimeout(scanGunResetTimerRef.current);
                 if (barcodeValue) {
                     event.preventDefault();
-                    submitBarcode(barcodeValue.slice(0, 100));
+                    submitBarcode(barcodeValue);
                 }
                 return;
             }
@@ -1301,7 +1302,7 @@ export default function ShipmentScanStatus({ shipment, onClose, onCompleteSucces
                                             const cleanBarcodeValue = barcodeValue.trim();
                                             if (!cleanBarcodeValue || scanInProgressRef.current) return;
                                             setScanGunValue('');
-                                            submitBarcode(cleanBarcodeValue.slice(0, 100));
+                                            submitBarcode(cleanBarcodeValue);
                                         }, 500);
                                     }}
                                     onKeyDown={(event) => {
