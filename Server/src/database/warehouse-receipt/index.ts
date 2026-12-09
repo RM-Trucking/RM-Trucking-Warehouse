@@ -743,7 +743,7 @@ export async function getEligibleWarehouseReceiptInvoiceRows(
     return await conn.query(query, params) as EligibleWarehouseReceiptInvoiceRow[];
 }
 
-export async function getCountOfWarehouseReceipts(conn: Connection): Promise<{ active: number; accounting: number; initiate: number; onHand: number; prepared: number; scanned: number; shipped: number; rejected: number; archived: number, ready: number, pending: number, receiptPending: number }> {
+export async function getCountOfWarehouseReceipts(conn: Connection, dataScope?: DataScope): Promise<{ active: number; accounting: number; initiate: number; onHand: number; prepared: number; scanned: number; shipped: number; rejected: number; archived: number, ready: number, pending: number, receiptPending: number }> {
     let activeCountQuery = `
     SELECT COUNT(*) as "total" 
     FROM ${SCHEMA}."Warehouse_Receipt" "wr" 
@@ -805,7 +805,31 @@ export async function getCountOfWarehouseReceipts(conn: Connection): Promise<{ a
     FROM ${SCHEMA}."Warehouse_Receipt" "wr"
     WHERE "wr"."approvalStatus" = 'PENDING'`;
 
+    if (dataScope?.restricted) {
+        const customerClause = ` AND "wr"."customerId" = ?`;
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        const stationClause = allowedStations.length > 0
+            ? ` AND "wr"."stationId" IN (${allowedStations.map(() => '?').join(', ')})`
+            : ` AND 1 = 0`;
 
+        activeCountQuery += customerClause + stationClause;
+        accountingCountQuery += customerClause + stationClause;
+        initiateCountQuery += customerClause + stationClause;
+        onHandCountQuery += customerClause + stationClause;
+        preparedCountQuery += customerClause + stationClause;
+        scannedCountQuery += customerClause + stationClause;
+        shippedCountQuery += customerClause + stationClause;
+        rejectedCountQuery += customerClause + stationClause;
+        archivedCountQuery += customerClause + stationClause;
+        receiptPendingCountQuery += customerClause + stationClause;
+        readyCountQuery += customerClause + stationClause;
+        pendingCountQuery += customerClause + stationClause;
+
+        params.push(dataScope.customerId);
+        if (allowedStations.length > 0) params.push(...allowedStations);
+    }
 
     const activeCount = await conn.query(activeCountQuery, params) as { total: number }[];
     const accountingCount = await conn.query(accountingCountQuery, params) as { total: number }[];

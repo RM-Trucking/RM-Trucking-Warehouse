@@ -1,5 +1,6 @@
 import { Connection } from "odbc";
 import { SCHEMA } from "../../config/db2";
+import { DataScope } from "../../middleware/dataScope";
 
 export async function createShipment(conn: Connection, payload: any, userId: number): Promise<number> {
     const query = `
@@ -102,8 +103,8 @@ export async function updateShipment(conn: Connection, shipmentId: number, paylo
     await conn.query(query, params as any);
 }
 
-export async function getShipmentById(conn: Connection, shipmentId: number): Promise<any | null> {
-    const query = `
+export async function getShipmentById(conn: Connection, shipmentId: number, dataScope?: DataScope): Promise<any | null> {
+    let query = `
         SELECT ws.*, cus."customerName", st."stationName", air."airlineName", air."airlineCode", air."airlineNumber", air."airportCode"
         FROM ${SCHEMA}."Warehouse_Shipment" as ws
         LEFT JOIN ${SCHEMA}."Customer" as cus ON ws."customerId" = cus."customerId"
@@ -112,7 +113,23 @@ export async function getShipmentById(conn: Connection, shipmentId: number): Pro
         WHERE ws."shipmentId" = ?
     `;
 
-    const result = await conn.query(query, [shipmentId]) as any[];
+    const params: any[] = [shipmentId];
+    if (dataScope?.restricted) {
+        query += ` AND ws."customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND ws."stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
+
+    const result = await conn.query(query, params) as any[];
     return result.length > 0 ? result[0] : null;
 }
 
@@ -157,8 +174,8 @@ export async function deleteShipmentImage(conn: Connection, shipmentId: number, 
     await conn.query(query, [shipmentId, imageId]);
 }
 
-export async function getShipmentByIdForPickup(conn: Connection, shipmentId: number): Promise<any | null> {
-    const query = `
+export async function getShipmentByIdForPickup(conn: Connection, shipmentId: number, dataScope?: DataScope): Promise<any | null> {
+    let query = `
          SELECT ws.*, cus."customerName", st."stationName",
              st."rmAccountNumber" AS "stationRMAccountNumber",
              addr."line1" AS "stationAddressLine1",
@@ -183,7 +200,8 @@ export async function getShipmentByIdForPickup(conn: Connection, shipmentId: num
 
 export async function listShipments(
     conn: Connection,
-    filters: { barcodeNumber?: string; page?: number; pageSize?: number; scanned?: boolean; pickup?: boolean; shipped?: boolean; request?: boolean; canceled?: boolean; shipmentType?: string; customerId?: string; stationId?: string; consigneeId?: string, airBillNumber?: string, consigneeForOcean?: string; container?: string; booking?: string; destination?: string; customerRefNumber?: string; exportAll?: boolean }
+    filters: { barcodeNumber?: string; page?: number; pageSize?: number; scanned?: boolean; pickup?: boolean; shipped?: boolean; request?: boolean; canceled?: boolean; shipmentType?: string; customerId?: string; stationId?: string; consigneeId?: string, airBillNumber?: string, consigneeForOcean?: string; container?: string; booking?: string; destination?: string; customerRefNumber?: string; exportAll?: boolean },
+    dataScope?: DataScope,
 ): Promise<any[]> {
     const page = filters.page ?? 1;
     const pageSize = filters.pageSize ?? 10;
@@ -297,6 +315,21 @@ export async function listShipments(
         params.push(`%${filters.destination.toUpperCase()}%`);
     }
 
+    if (dataScope?.restricted) {
+        query += ` AND "customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND "stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
+
     query += ` ORDER BY "shipmentId" DESC`;
     if (!filters.exportAll) {
         query += ` LIMIT ? OFFSET ?`;
@@ -308,7 +341,8 @@ export async function listShipments(
 
 export async function countShipments(
     conn: Connection,
-    filters: { barcodeNumber?: string; scanned?: boolean; pickup?: boolean; shipped?: boolean; request?: boolean; canceled?: boolean; shipmentType?: string; customerId?: string; stationId?: string; consigneeId?: string; airBillNumber?: string, consigneeForOcean?: string; container?: string; booking?: string; destination?: string; customerRefNumber?: string }
+    filters: { barcodeNumber?: string; scanned?: boolean; pickup?: boolean; shipped?: boolean; request?: boolean; canceled?: boolean; shipmentType?: string; customerId?: string; stationId?: string; consigneeId?: string; airBillNumber?: string, consigneeForOcean?: string; container?: string; booking?: string; destination?: string; customerRefNumber?: string },
+    dataScope?: DataScope,
 ): Promise<number> {
     let query = `SELECT COUNT(*) AS "total" FROM ${SCHEMA}."Warehouse_Shipment" AS ws WHERE 1 = 1`;
     const params: any[] = [];
@@ -414,11 +448,26 @@ export async function countShipments(
         params.push(`%${filters.destination.toUpperCase()}%`);
     }
 
+    if (dataScope?.restricted) {
+        query += ` AND "customerId" = ?`;
+        params.push(dataScope.customerId);
+
+        const allowedStations = dataScope.stationId !== null
+            ? [dataScope.stationId]
+            : dataScope.stationIds;
+        if (allowedStations.length > 0) {
+            query += ` AND "stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+            params.push(...allowedStations);
+        } else {
+            query += ` AND 1 = 0`;
+        }
+    }
+
     const result = await conn.query(query, params as any) as any[];
     return parseInt(result[0].total, 10);
 }
 
-export async function getCountOfShipments(conn: Connection): Promise<{ air: number; fcl: number; lcl: number }> {
+export async function getCountOfShipments(conn: Connection, dataScope?: DataScope): Promise<{ air: number; fcl: number; lcl: number }> {
     const queries = [
         { key: "air", query: `SELECT COUNT(*) AS "total" FROM ${SCHEMA}."Warehouse_Shipment" WHERE UPPER(COALESCE("shipmentType", '')) = 'AIR'` },
         { key: "fcl", query: `SELECT COUNT(*) AS "total" FROM ${SCHEMA}."Warehouse_Shipment" WHERE UPPER(COALESCE("shipmentType", '')) = 'OCEAN_FCL'` },
@@ -427,7 +476,24 @@ export async function getCountOfShipments(conn: Connection): Promise<{ air: numb
 
     const results = await Promise.all(
         queries.map(async ({ key, query }) => {
-            const rows = await conn.query(query) as { total: number | bigint }[];
+            let scopedQuery = query;
+            const params: any[] = [];
+            if (dataScope?.restricted) {
+                scopedQuery += ` AND "customerId" = ?`;
+                params.push(dataScope.customerId);
+
+                const allowedStations = dataScope.stationId !== null
+                    ? [dataScope.stationId]
+                    : dataScope.stationIds;
+                if (allowedStations.length > 0) {
+                    scopedQuery += ` AND "stationId" IN (${allowedStations.map(() => '?').join(', ')})`;
+                    params.push(...allowedStations);
+                } else {
+                    scopedQuery += ` AND 1 = 0`;
+                }
+            }
+
+            const rows = await conn.query(scopedQuery, params) as { total: number | bigint }[];
             return [key, Number(rows[0]?.total ?? 0)] as const;
         })
     );

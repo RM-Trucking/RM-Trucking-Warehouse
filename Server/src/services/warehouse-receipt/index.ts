@@ -302,7 +302,7 @@ export async function listWarehouseReceiptsService(
     }
     console.log(`Fetched ${data.length} receipts for page ${page} with pageSize ${pageSize}. Total receipts: ${total}.`);
 
-    const countList = await warehouseReceiptDB.getCountOfWarehouseReceipts(conn);
+    const countList = await warehouseReceiptDB.getCountOfWarehouseReceipts(conn, dataScope);
 
     console.log(`Count list of warehouse receipts:`, countList);
 

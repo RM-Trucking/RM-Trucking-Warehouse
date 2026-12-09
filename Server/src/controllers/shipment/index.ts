@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { Connection } from "odbc";
 import * as shipmentService from "../../services/shipment";
 import { CreateWarehouseShipment, UpdateWarehouseShipment, WarehouseShipmentPickupRequest } from "../../entities/shipment";
+import { DataScope } from "../../middleware/dataScope";
 
 function getAuthenticatedUserId(req: Request): number | null {
     const rawUserId = (req as any).user?.userId ?? (req as any).user?.id;
@@ -106,6 +107,9 @@ export async function listShipments(req: Request, res: Response, conn: Connectio
         const destination = req.query.destination as string | undefined;
         const customerRefNumber = req.query.customerRefNumber as string | undefined;
 
+        const scopedCustomerId = req.dataScope?.restricted ? req.dataScope.customerId : undefined;
+        const scopedStationId = req.dataScope?.restricted ? req.dataScope.stationId : undefined;
+
         const filters = {
             barcodeNumber,
             page,
@@ -116,8 +120,8 @@ export async function listShipments(req: Request, res: Response, conn: Connectio
             request: request === "true" ? true : request === "false" ? false : undefined,
             canceled: canceled === "true" ? true : canceled === "false" ? false : undefined,
             shipmentType: shipmentType ? shipmentType.toUpperCase() : undefined,
-            customerId: customerId ? customerId : undefined,
-            stationId: stationId ? stationId : undefined,
+            customerId: scopedCustomerId !== null && scopedCustomerId !== undefined ? String(scopedCustomerId) : (customerId || undefined),
+            stationId: scopedStationId !== null && scopedStationId !== undefined ? String(scopedStationId) : (stationId || undefined),
             consigneeId: consigneeId ? consigneeId : undefined,
             airBillNumber: airBillNumber ? airBillNumber : undefined,
             consigneeForOcean: consigneeForOcean ? consigneeForOcean : undefined,
@@ -127,7 +131,7 @@ export async function listShipments(req: Request, res: Response, conn: Connectio
             customerRefNumber: customerRefNumber?.trim() || undefined,
         }
 
-        const result = await shipmentService.listShipments(conn, { barcodeNumber: filters.barcodeNumber, page: filters.page, pageSize: filters.pageSize, scanned: filters.scanned, pickup: filters.pickup, shipped: filters.shipped, request: filters.request, canceled: filters.canceled, shipmentType: filters.shipmentType, customerId: filters.customerId, stationId: filters.stationId, consigneeId: filters.consigneeId, airBillNumber: filters.airBillNumber, consigneeForOcean: filters.consigneeForOcean, container: filters.container, booking: filters.booking, destination: filters.destination, customerRefNumber: filters.customerRefNumber });
+        const result = await shipmentService.listShipments(conn, { barcodeNumber: filters.barcodeNumber, page: filters.page, pageSize: filters.pageSize, scanned: filters.scanned, pickup: filters.pickup, shipped: filters.shipped, request: filters.request, canceled: filters.canceled, shipmentType: filters.shipmentType, customerId: filters.customerId, stationId: filters.stationId, consigneeId: filters.consigneeId, airBillNumber: filters.airBillNumber, consigneeForOcean: filters.consigneeForOcean, container: filters.container, booking: filters.booking, destination: filters.destination, customerRefNumber: filters.customerRefNumber }, req.dataScope);
         res.status(200).json({
             success: true,
             data: result.data,
@@ -164,7 +168,7 @@ export async function exportShipmentsToSpreadsheet(req: Request, res: Response, 
             booking: typeof req.query.booking === "string" ? req.query.booking.trim() || undefined : undefined,
             destination: typeof req.query.destination === "string" ? req.query.destination.trim() || undefined : undefined,
             customerRefNumber: typeof req.query.customerRefNumber === "string" ? req.query.customerRefNumber.trim() || undefined : undefined,
-        });
+        }, req.dataScope);
 
         res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         res.setHeader("Content-Disposition", "attachment; filename=shipments.xlsx");
@@ -187,7 +191,7 @@ export async function getShipment(req: Request, res: Response, conn: Connection)
             return;
         }
 
-        const shipment = await shipmentService.getShipmentById(conn, shipmentId);
+        const shipment = await shipmentService.getShipmentById(conn, shipmentId, req.dataScope);
         if (!shipment) {
             res.status(404).json({ success: false, message: "Shipment not found" });
             return;
@@ -209,7 +213,7 @@ export async function getShipmentForPickup(req: Request, res: Response, conn: Co
             res.status(400).json({ success: false, message: "shipmentId is required" });
             return;
         }
-        const shipment = await shipmentService.getShipmentByIdForPickup(conn, shipmentId);
+        const shipment = await shipmentService.getShipmentByIdForPickup(conn, shipmentId, req.dataScope);
         if (!shipment) {
             res.status(404).json({ success: false, message: "Shipment not found" });
             return;

@@ -10,6 +10,7 @@ import * as noteDB from "../../database/maintanance/note";
 import * as userDB from "../../database/authorization/authorizationRepository";
 import * as warehouseReceiptDB from "../../database/warehouse-receipt";
 import ExcelJS from "exceljs";
+import { DataScope } from "../../middleware/dataScope";
 import { emitAuditLog } from "../../utils/email";
 import { generatePickupEDI } from "../../utils/pickupEDIHandler";
 import { CreateWarehouseShipment, ShipmentResposeForPickup, UpdateWarehouseShipment, WarehouseShipmentPickupRequest, WarehouseShipmentWithRelations } from "../../entities/shipment";
@@ -678,8 +679,8 @@ export async function updateShipmentPickupEntryNumber(
     }
 }
 
-export async function getShipmentById(conn: Connection, shipmentId: number): Promise<WarehouseShipmentWithRelations | null> {
-    const shipment = await shipmentDB.getShipmentById(conn, shipmentId);
+export async function getShipmentById(conn: Connection, shipmentId: number, dataScope?: DataScope): Promise<WarehouseShipmentWithRelations | null> {
+    const shipment = await shipmentDB.getShipmentById(conn, shipmentId, dataScope);
     if (!shipment) {
         return null;
     }
@@ -834,9 +835,9 @@ export async function deleteShipmentImage(
     return shipment;
 }
 
-export async function getShipmentByIdForPickup(conn: Connection, shipmentId: number): Promise<ShipmentResposeForPickup | null> {
+export async function getShipmentByIdForPickup(conn: Connection, shipmentId: number, dataScope?: DataScope): Promise<ShipmentResposeForPickup | null> {
 
-    const shipment = await shipmentDB.getShipmentByIdForPickup(conn, shipmentId);
+    const shipment = await shipmentDB.getShipmentByIdForPickup(conn, shipmentId, dataScope);
     if (!shipment) {
         return null;
     }
@@ -876,13 +877,14 @@ export async function getShipmentByIdForPickup(conn: Connection, shipmentId: num
 
 export async function listShipments(
     conn: Connection,
-    filters: { barcodeNumber?: string; page?: number; pageSize?: number; scanned?: boolean; pickup?: boolean; shipped?: boolean, request?: boolean, canceled?: boolean, shipmentType?: string, customerId?: string, stationId?: string, consigneeId?: string, airBillNumber?: string, consigneeForOcean?: string; container?: string, booking?: string, destination?: string, customerRefNumber?: string }
+    filters: { barcodeNumber?: string; page?: number; pageSize?: number; scanned?: boolean; pickup?: boolean; shipped?: boolean, request?: boolean, canceled?: boolean, shipmentType?: string, customerId?: string, stationId?: string, consigneeId?: string, airBillNumber?: string, consigneeForOcean?: string; container?: string, booking?: string, destination?: string, customerRefNumber?: string },
+    dataScope?: DataScope,
 ): Promise<{ data: WarehouseShipmentWithRelations[]; total: number; page: number; pageSize: number; countList: { air: number; fcl: number; lcl: number } }> {
     const page = filters.page ?? 1;
     const pageSize = filters.pageSize ?? 10;
-    const shipments = await shipmentDB.listShipments(conn, filters);
-    const total = await shipmentDB.countShipments(conn, filters);
-    const countList = await shipmentDB.getCountOfShipments(conn);
+    const shipments = await shipmentDB.listShipments(conn, filters, dataScope);
+    const total = await shipmentDB.countShipments(conn, filters, dataScope);
+    const countList = await shipmentDB.getCountOfShipments(conn, dataScope);
 
     const data: WarehouseShipmentWithRelations[] = [];
     for (const shipment of shipments) {
@@ -897,9 +899,10 @@ export async function listShipments(
 
 export async function exportShipmentsToSpreadsheetService(
     conn: Connection,
-    filters: { barcodeNumber?: string; scanned?: boolean; pickup?: boolean; shipped?: boolean; request?: boolean; canceled?: boolean; shipmentType?: string; customerId?: string; stationId?: string; consigneeId?: string; airBillNumber?: string; consigneeForOcean?: string; container?: string; booking?: string; destination?: string; customerRefNumber?: string }
+    filters: { barcodeNumber?: string; scanned?: boolean; pickup?: boolean; shipped?: boolean; request?: boolean; canceled?: boolean; shipmentType?: string; customerId?: string; stationId?: string; consigneeId?: string; airBillNumber?: string; consigneeForOcean?: string; container?: string; booking?: string; destination?: string; customerRefNumber?: string },
+    dataScope?: DataScope,
 ) {
-    const shipmentIds = await shipmentDB.listShipments(conn, { ...filters, exportAll: true });
+    const shipmentIds = await shipmentDB.listShipments(conn, { ...filters, exportAll: true }, dataScope);
     if (shipmentIds.length === 0) {
         throw new Error("No Record Found");
     }
