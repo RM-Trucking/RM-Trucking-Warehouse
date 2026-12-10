@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReactToPrint } from 'react-to-print';
 import {
     Alert, Badge, Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, IconButton, InputAdornment, Link, Snackbar,
     Stack, Tab, Table, TableBody, TableCell, TableContainer, TableFooter, TableHead, TableRow, Tabs, TextField, Typography,
@@ -6,6 +7,7 @@ import {
 import { useDispatch, useSelector } from '../../redux/store';
 import { getShipmentData } from '../../redux/slices/shipment';
 import ShipmentScanStatus from './ShipmentScanStatus';
+import ShipmentPrintTemplate from './ShipmentPrintTemplate';
 import ShipmentImageUploadDialog from './ShipmentImageUploadDialog';
 import ShipmentImageGalleryDialog from './ShipmentImageGalleryDialog';
 import Iconify from '../../components/iconify';
@@ -39,6 +41,8 @@ export default function ShipmentMobileScanPage() {
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedShipment, setSelectedShipment] = useState(null);
     const [receiptDetailsShipment, setReceiptDetailsShipment] = useState(null);
+    const printRef = useRef(null);
+    const printShipment = useReactToPrint({ contentRef: printRef });
     const [imageUploadShipment, setImageUploadShipment] = useState(null);
     const [imageGalleryShipment, setImageGalleryShipment] = useState(null);
     const [uploadSuccess, setUploadSuccess] = useState(false);
@@ -270,13 +274,23 @@ export default function ShipmentMobileScanPage() {
                     </TableBody>
                 </Table>
             </TableContainer>
+            {receiptDetailsShipment && (
+                <div style={{ display: 'none' }}>
+                    <ShipmentPrintTemplate ref={printRef} data={receiptDetailsShipment} />
+                </div>
+            )}
             <Dialog open={Boolean(receiptDetailsShipment)} onClose={closeReceiptDetails} fullWidth maxWidth="xs"
                 aria-labelledby="scan-gun-receipt-details-title" slotProps={{ paper: { sx: { m: 1, width: 'calc(100% - 16px)' } } }}>
                 <DialogTitle id="scan-gun-receipt-details-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 1, fontSize: 14, borderBottom: '1px solid', borderColor: 'divider' }}>
                     RM PRO {receiptDetailsShipment?.barcodeNumber || receiptDetailsShipment?.rmNumber}
-                    <IconButton size="small" aria-label="Close receipt details" onClick={closeReceiptDetails}>
-                        <Iconify icon="mdi:close" width={18} />
-                    </IconButton>
+                    <Stack direction="row" spacing={0.5}>
+                        <IconButton size="small" aria-label="Print shipment form" onClick={() => printShipment()}>
+                            <Iconify icon="mdi:printer" width={18} />
+                        </IconButton>
+                        <IconButton size="small" aria-label="Close receipt details" onClick={closeReceiptDetails}>
+                            <Iconify icon="mdi:close" width={18} />
+                        </IconButton>
+                    </Stack>
                 </DialogTitle>
                 <DialogContent sx={{ p: 0.75 }}>
                     <TableContainer>
