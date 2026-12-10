@@ -5,14 +5,6 @@ export interface Driver {
 }
 
 /**
- * Create interface for Driver
- */
-export interface CreateDriver {
-    driverName: string;
-    driverSignature?: string;
-}
-
-/**
  * Update interface for Driver
  */
 export interface UpdateDriver {

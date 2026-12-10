@@ -11,7 +11,7 @@ const router = Router();
 // 1. Create Enroute with multiple PROs
 router.post("/",
     authenticateJWT,
-    // checkPermissions('en_route.form.create', 'OR'),
+    checkPermissions('en_route.form.create', 'OR'),
     applyDataScope(),
     validateRequest(CreateEnroutePayloadSchema),
     async (req: Request, res: Response) => {
@@ -23,7 +23,7 @@ router.post("/",
 // 2. List all Enroutes with PROs
 router.get("/",
     authenticateJWT,
-    // checkPermissions('en_route.form.view', 'OR'),
+    checkPermissions('en_route.form.view', 'OR'),
     applyDataScope(),
     async (req: Request, res: Response) => {
         const conn = await db();
@@ -34,7 +34,7 @@ router.get("/",
 // 3. Verify PRO by carrier + proNumber
 router.get("/verify",
     authenticateJWT,
-    // checkPermissions('en_route.form.view', 'OR'),
+    checkPermissions('id_verification.form.create', 'OR'),
     applyDataScope(),
     async (req: Request, res: Response) => {
         const conn = await db();

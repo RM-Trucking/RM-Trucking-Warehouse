@@ -2,105 +2,13 @@ openapi: 3.0.0
 info:
   title: ID Verification API
   version: 1.0.0
-  description: API documentation for ID Verification module - Driver check-in and verification form creation
+  description: API documentation for ID Verification form creation and retrieval
 
 tags:
-  - name: Drivers
-    description: Driver check-in and management operations
   - name: Verification
     description: ID Verification form operations with stepper workflow
 
 paths:
-  /api/id-verification/drivers:
-    post:
-      tags:
-        - Drivers
-      summary: Create driver check-in record
-      description: Register a new driver with name and signature. Returns driverId for subsequent verification forms.
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateDriverRequest"
-      responses:
-        "201":
-          description: Driver created successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    example: true
-                  message:
-                    type: string
-                    example: "Driver created successfully"
-                  data:
-                    $ref: "#/components/schemas/DriverResponse"
-        "400":
-          description: Missing required field - Driver name is required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Server error
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /api/id-verification/drivers/{driverId}:
-    get:
-      tags:
-        - Drivers
-      summary: Get driver details by ID
-      description: Retrieve driver information including name and signature for verification form display
-      security:
-        - bearerAuth: []
-      parameters:
-        - in: path
-          name: driverId
-          schema:
-            type: string
-          required: true
-          description: Unique driver identifier (bigint)
-      responses:
-        "200":
-          description: Driver found successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    example: true
-                  data:
-                    $ref: "#/components/schemas/DriverDetail"
-        "400":
-          description: Driver ID is required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: Driver not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Server error
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
   /api/id-verification:
     post:
       tags:
@@ -339,29 +247,6 @@ components:
       bearerFormat: JWT
 
   schemas:
-    CreateDriverRequest:
-      type: object
-      required:
-        - driverName
-      properties:
-        driverName:
-          type: string
-          example: "John Doe"
-          description: Full name of the driver
-        signaturePath:
-          type: string
-          nullable: true
-          example: "/signatures/john-doe-sig.png"
-          description: Path or encrypted signature value
-
-    DriverResponse:
-      type: object
-      properties:
-        driverId:
-          type: string
-          example: "100000001"
-          description: Unique driver identifier
-
     DriverDetail:
       type: object
       properties:

@@ -4,12 +4,6 @@ import { z } from 'zod';
  * ID Verification Validation Schemas using Zod
  */
 
-// Driver Creation Schema
-export const CreateDriverSchema = z.object({
-    driverName: z.string().min(1, 'Driver name is required').trim(),
-    driverSignature: z.string().optional()
-}).strict();
-
 // Freight Detail Input Schema
 export const FreightDetailInputSchema = z.object({
     customerId: z.number().int().positive('Customer ID is required and must be positive'),
@@ -76,7 +70,6 @@ export const ListVerificationsQuerySchema = z.object({
 }).strict();
 
 // Export types
-export type CreateDriver = z.infer<typeof CreateDriverSchema>;
 export type FreightDetailInput = z.infer<typeof FreightDetailInputSchema>;
 export type CreateIDVerification = z.infer<typeof CreateIDVerificationSchema>;
 export type CreateVerificationPayload = z.infer<typeof CreateVerificationPayloadSchema>;

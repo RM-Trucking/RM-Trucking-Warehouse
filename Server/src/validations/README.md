@@ -26,7 +26,6 @@ Validation schemas for En-Route operations:
 
 Validation schemas for ID Verification:
 
-- `CreateDriverSchema` - Validates driver information
 - `FreightDetailInputSchema` - Validates individual freight details
 - `CreateIDVerificationSchema` - Validates verification header
 - `CreateVerificationPayloadSchema` - Validates complete verification request

@@ -13,7 +13,6 @@
 
 #### ID Verification Module (`id-verification.ts`)
 
-- ✅ `CreateDriverSchema` - Driver info validation
 - ✅ `FreightDetailInputSchema` - Freight detail validation
 - ✅ `CreateIDVerificationSchema` - Verification header validation
 - ✅ `CreateVerificationPayloadSchema` - Complete verification payload

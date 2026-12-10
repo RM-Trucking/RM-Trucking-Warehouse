@@ -6,25 +6,13 @@ import * as noteDB from "../../database/maintanance/note";
 import * as userDB from "../../database/authorization/authorizationRepository";
 import * as warehouseReceiptDB from "../../database/warehouse-receipt";
 import { DataScope } from "../../middleware/dataScope";
-import { CreateIDVerification, CreateProDetail, Driver, IDVerification, IDVerificationProDetail, FreightDetailInput, ReceiptSummary } from "../../entities/id-verification";
+import { CreateIDVerification, CreateProDetail, IDVerification, IDVerificationProDetail, FreightDetailInput, ReceiptSummary } from "../../entities/id-verification";
 import { WarehouseReceiptTemp, WarehouseReceipt } from "../../entities/warehouse-receipt";
 import { create } from "node:domain";
 import { toUtcDate } from "../../utils/dateFormater";
 import { emitAuditLog } from "../../utils/email";
 
 
-
-/**
- * DRIVER SERVICES
- */
-export async function createDriverService(conn: Connection, driver: Omit<Driver, "driverId">): Promise<{ driverId: number }> {
-    const driverId = await idVerificationDB.createDriver(conn, driver);
-    return { driverId };
-}
-
-export async function getDriverService(conn: Connection, driverId: number): Promise<Driver | null> {
-    return await idVerificationDB.getDriverById(conn, driverId);
-}
 
 /**
  * VERIFICATION CREATION FLOW

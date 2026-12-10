@@ -6,64 +6,6 @@ import { Logger } from "../../utils/logger";
 const logger = new Logger("IDVerificationController");
 
 /**
- * CREATE DRIVER CHECK-IN
- * Endpoint: POST /id-verification/drivers
- */
-export async function createDriver(req: Request, res: Response, conn: Connection): Promise<void> {
-    try {
-        const { driverName, signaturePath } = req.body;
-
-        if (!driverName) {
-            res.status(400).json({ success: false, message: "Driver name is required" });
-            return;
-        }
-
-        const result = await idVerificationService.createDriverService(conn, {
-            driverName,
-            driverSignature: signaturePath || null
-        });
-
-        res.status(201).json({
-            success: true,
-            message: "Driver created successfully",
-            data: result
-        });
-    } catch (error: any) {
-        console.log(error);
-
-        logger.error("Error creating driver", error);
-        res.status(500).json({ success: false, message: error.message });
-    }
-}
-
-/**
- * GET DRIVER DETAILS
- * Endpoint: GET /id-verification/drivers/:driverId
- */
-export async function getDriver(req: Request, res: Response, conn: Connection): Promise<void> {
-    try {
-        const driverId = Array.isArray(req.params.driverId) ? req.params.driverId[0] : req.params.driverId;
-
-        if (!driverId) {
-            res.status(400).json({ success: false, message: "Driver ID is required" });
-            return;
-        }
-
-        const driver = await idVerificationService.getDriverService(conn, Number(driverId));
-
-        if (!driver) {
-            res.status(404).json({ success: false, message: "Driver not found" });
-            return;
-        }
-
-        res.status(200).json({ success: true, data: driver });
-    } catch (error: any) {
-        logger.error("Error fetching driver", error);
-        res.status(500).json({ success: false, message: error.message });
-    }
-}
-
-/**
  * CREATE VERIFICATION FLOW
  * Endpoint: POST /id-verification/verify
  * 
@@ -74,8 +16,8 @@ export async function getDriver(req: Request, res: Response, conn: Connection): 
  * }
  * 
  * Flow:
- * 1. Driver checks in via /drivers endpoint → receives driverId
- * 2. Pass that driverId in header of this verification form
+ * 1. Driver details are submitted with the verification form
+ * 2. The driver record is created as part of verification creation
  * 3. On retrieval, driver name and signature are fetched from Driver table
  */
 export async function createVerification(req: Request, res: Response, conn: Connection): Promise<void> {
