@@ -33,6 +33,11 @@ export {
     emitEmail
 } from './status-emitter';
 
+export {
+    generatePasswordResetEmailTemplate,
+    renderHtmlEmail
+} from './email-templates';
+
 // Audit Log Service
 export {
     validateAuditLogTask,

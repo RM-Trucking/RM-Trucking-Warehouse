@@ -4,7 +4,10 @@
  */
 
 import { db, SCHEMA } from '../../config/db2';
-import { EmailTask, EmailTemplates, ReceiptStatusType } from '../types/status-events';
+import { EmailTask } from '../types/status-events';
+import { generateEmailTemplate, generatePasswordResetEmailTemplate } from './email-templates';
+
+export { generateEmailTemplate } from './email-templates';
 
 export interface EmailDeliveryResult {
     sent: boolean;
@@ -14,91 +17,6 @@ export interface EmailDeliveryResult {
 
 // Email configuration
 const FROM_EMAIL = process.env.EMAIL_FROM || process.env.SMTP_FROM || 'CFSAIREXPORT@RMTRUCKING.COM';
-
-// Email status templates - can be customized per status
-const EMAIL_TEMPLATES: EmailTemplates = {
-    INITIATED: {
-        subject: (receiptNumber: number) => `Warehouse Receipt #${receiptNumber} Initiated`,
-        body: (receiptNumber: number) =>
-            `Dear Customer,\n\nYour Warehouse Receipt #${receiptNumber} has been initiated and is now in our system. We will notify you as it progresses.\n\nThank you for choosing us.`
-    },
-    ON_HAND: {
-        subject: (receiptNumber: number) => `Warehouse Receipt #${receiptNumber} - On Hand`,
-        body: (receiptNumber: number) =>
-            `Dear Customer,\n\nYour Warehouse Receipt #${receiptNumber} is now ON-HAND and ready for the next step. We appreciate your business.`
-    },
-    SHIPPED: {
-        subject: (receiptNumber: number) => `Warehouse Receipt #${receiptNumber} - Shipped`,
-        body: (receiptNumber: number) =>
-            `Dear Customer,\n\nGreat news! Your Warehouse Receipt #${receiptNumber} has been shipped. You will receive tracking details soon.`
-    },
-    DISCARDED: {
-        subject: (receiptNumber: number) => `Warehouse Receipt #${receiptNumber} - Archived`,
-        body: (receiptNumber: number) =>
-            `Dear Customer,\n\nYour Warehouse Receipt #${receiptNumber} has been archived. If you have any questions, feel free to reach out.`
-    },
-    REJECTED: {
-        subject: (receiptNumber: number) => `Warehouse Receipt #${receiptNumber} - Rejected`,
-        body: (receiptNumber: number, message?: string) =>
-            message || `Dear Customer,\n\nUnfortunately, your Warehouse Receipt #${receiptNumber} was rejected. Please contact support for more details.`
-    },
-    ACCEPTED: {
-        subject: (receiptNumber: number) => `Warehouse Receipt #${receiptNumber} - Accepted`,
-        body: (receiptNumber: number) =>
-            `Dear Customer,\n\nYour Warehouse Receipt #${receiptNumber} has been accepted. Thank you for your business.`
-    },
-    PREPARED: {
-        subject: (receiptNumber: number) => `Warehouse Receipt #${receiptNumber} - Prepared`,
-        body: (receiptNumber: number) => `Dear Customer,\n\nYour Warehouse Receipt #${receiptNumber} has been prepared and is ready for the next steps.`
-    },
-    SCANNED: {
-        subject: (receiptNumber: number) => `Warehouse Receipt #${receiptNumber} - Scanned`,
-        body: (receiptNumber: number) => `Dear Customer,\n\nYour Warehouse Receipt #${receiptNumber} has been scanned and is now in our system.`
-    }
-};
-
-/**
- * Generate email template based on status
- * Supports custom overrides
- */
-export function generateEmailTemplate(
-    receiptNumber: number | bigint,
-    status?: ReceiptStatusType,
-    message?: string,
-    subjectOverride?: string,
-    bodyOverride?: string
-): { subject: string; body: string } {
-    // Convert BigInt to number if needed
-    const numReceiptNumber = typeof receiptNumber === 'bigint' ? Number(receiptNumber) : receiptNumber;
-
-    // If overrides provided, use them
-    if (subjectOverride && bodyOverride) {
-        return { subject: subjectOverride, body: bodyOverride };
-    }
-
-    if (subjectOverride && status) {
-        const template = EMAIL_TEMPLATES[status];
-        return {
-            subject: subjectOverride,
-            body: template.body(numReceiptNumber, message)
-        };
-    }
-
-    // Use template based on status
-    if (status && EMAIL_TEMPLATES[status]) {
-        const template = EMAIL_TEMPLATES[status];
-        return {
-            subject: template.subject(numReceiptNumber),
-            body: template.body(numReceiptNumber, message)
-        };
-    }
-
-    // Default template
-    return {
-        subject: `Warehouse Receipt #${numReceiptNumber} Update`,
-        body: `Dear Customer,\n\nYour Warehouse Receipt #${numReceiptNumber} has been updated.\n\nThank you.`
-    };
-}
 
 /**
  * Call database email procedure
@@ -165,8 +83,7 @@ export async function sendPasswordResetOtpEmail(
     expiryMinutes: number,
 ): Promise<EmailDeliveryResult> {
     if (!otp) throw new Error('Email address and OTP are required');
-    const subject = 'Password reset code';
-    const body = `Your password reset code is ${otp}. It expires in ${expiryMinutes} minutes. If you did not request a reset, ignore this email.`;
+    const { subject, body } = generatePasswordResetEmailTemplate(otp, expiryMinutes);
     const result = await sendEmail(email, subject, body);
     return { ...result, message: 'Password reset code sent' };
 }

@@ -10,7 +10,7 @@ import { existsSync, mkdirSync } from 'fs';
 import routes from './routes';
 import cors from 'cors';
 import { initializeDB2Pool, closeDB2Pool, getSchema } from './config/db2';
-import { setupStatusEventHandlers, setupAuditLogEventHandlers, emitEmail } from './utils/email';
+import { setupStatusEventHandlers, setupAuditLogEventHandlers, emitEmail, callEmailProcedure, sendPasswordResetOtpEmail } from './utils/email';
 import { runWarehouseReceiptInvoiceBatch } from './utils/warehouseReceiptInvoiceBatch';
 import { closeReceiptInvoiceResponseWatcher, initializeReceiptInvoiceResponseWatcher } from './utils/receiptInvoiceResponseWatcher';
 import { toUtcDate } from './utils/dateFormater';
@@ -385,51 +385,15 @@ async function startServer(): Promise<void> {
         console.log(`Server started on http://localhost:${PORT} | Env: ${NODE_ENV} | DB: ${serverConfig.database.environment} | Started: ${new Date().toISOString()}`);
         console.log(`Port - ${process.env.PORT} | Database Lib - ${SCHEMA}`)
 
-        //         const htmlBody = `
-        // <table width="600" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff; border:1px solid #dddddd; font-family:Arial, sans-serif;">
-        //   <tr>
-        //     <td style="background-color:#1a365d; color:#ffffff; padding:16px 20px; font-size:18px; font-weight:bold;">
-        //       Server Started Notification
-        //     </td>
-        //   </tr>
-        //   <tr>
-        //     <td style="padding:20px; color:#333333; font-size:14px;">
-        //       <p style="margin-top:0;">The application server has started successfully. Details below:</p>
-        //       <table width="100%" cellpadding="8" cellspacing="0" border="1" style="border-collapse:collapse; border-color:#e2e8f0;">
-        //         <tr>
-        //           <td style="background-color:#f8fafc; font-weight:bold; width:35%;">Port</td>
-        //           <td>${PORT}</td>
-        //         </tr>
-        //         <tr>
-        //           <td style="background-color:#f8fafc; font-weight:bold;">Environment</td>
-        //           <td>${NODE_ENV}</td>
-        //         </tr>
-        //         <tr>
-        //           <td style="background-color:#f8fafc; font-weight:bold;">Database</td>
-        //           <td>${serverConfig.database.environment}</td>
-        //         </tr>
-        //         <tr>
-        //           <td style="background-color:#f8fafc; font-weight:bold;">Timestamp</td>
-        //           <td>${new Date().toISOString()}</td>
-        //         </tr>
-        //       </table>
-        //       <a href="https://google.com" target="_blank">Visit Google</a>
-        //     </td>
-        //   </tr>
-        // </table>`
-        //             .replace(/\s+/g, ' ') // Collapse newlines and extra spaces into a single line
-        //             .replace(/'/g, "''")   // Escape any accidental single quotes for IBM i CL commands
-        //             .trim();
+        emitEmail({
+            to: 'prakash.sa@srinsofttech.com',
+            receiptNumber: 110000012,
+            shipper: 'R&M Trucking',
+            status: 'SCANNED',
+            hasAttachment: false,
+        });
 
-        //         emitEmail({
-        //             to: 'prakash.sa@srinsofttech.com',
-        //             receiptNumber: 1654,
-        //             status: 'INITIATED',
-        //             subject: 'Server Started',
-        //             body: htmlBody,
-        //             format: 'HTML',
-        //         } as any);
-
+        // sendPasswordResetOtpEmail('prakash.sa@srinsofttech.com', '123456', 15)
     });
 
     server.on('error', (err: NodeJS.ErrnoException) => {
